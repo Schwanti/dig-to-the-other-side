@@ -33,6 +33,9 @@ var prompt_l: Label
 var gain_l: Label
 var cross: ColorRect
 var toast_box: VBoxContainer
+var gauge     # gauge.gd, ohne festen Typ wegen der eigenen Eigenschaften
+var gauge_panel: PanelContainer
+var next_l: Label
 
 
 func _ready() -> void:
@@ -46,6 +49,7 @@ func _ready() -> void:
 	panel.add_child(v)
 	depth_l = _label(v, 30, C_TEXT)
 	layer_l = _label(v, 15, C_TEXT)
+	next_l = _label(v, 13, C_ACCENT)
 	money_l = _label(v, 22, C_GOOD)
 	load_l = _label(v, 13, C_MUTED)
 	load_bar = _bar(v, C_ACCENT)
@@ -132,6 +136,20 @@ func _ready() -> void:
 	toast_box.add_theme_constant_override("separation", 8)
 	add_child(toast_box)
 
+	# Tiefenleiste rechts
+	gauge_panel = PanelContainer.new()
+	gauge_panel.add_theme_stylebox_override("panel", _plate())
+	add_child(gauge_panel)
+	var gv := VBoxContainer.new()
+	gauge_panel.add_child(gv)
+	var gt := _label(gv, 12, C_MUTED)
+	gt.text = "DEIN LOCH"
+	gauge = preload("res://scripts/gauge.gd").new()
+	gauge.custom_minimum_size = Vector2(150, 300)
+	gv.add_child(gauge)
+	var gf := _label(gv, 11, C_MUTED)
+	gf.text = "bis 800 m, logarithmisch"
+
 	Game.toast.connect(show_toast)
 
 
@@ -212,6 +230,16 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 
 	boost_l.text = extra.get("boosts", "")
 	boost_l.visible = boost_l.text != ""
+	var nm := Game.next_milestone()
+	next_l.text = "" if nm.is_empty() else "Nächstes Ziel: %s · noch %s" % [nm["name"], Game.fmt_len(float(nm["d"]) - Game.depth)]
+	next_l.visible = not nm.is_empty()
+	# Tiefenleiste: Höhe passt sich dem Fenster an
+	gauge.custom_minimum_size = Vector2(150, maxf(160.0, vp.y * 0.45))
+	gauge_panel.reset_size()
+	gauge_panel.position = Vector2(vp.x - gauge_panel.size.x - 16.0, vp.y - gauge_panel.size.y - 24.0)
+	gauge.player_depth = extra.get("player_depth", 0.0)
+	gauge.show_player = extra.get("show_player", false)
+	gauge.queue_redraw()
 	sonar_l.text = extra.get("sonar", "")
 	sonar_l.visible = sonar_l.text != ""
 	var rate: float = extra.get("helpers", 0.0)

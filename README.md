@@ -21,8 +21,10 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | W A S D | Laufen |
 | Linksklick oder Leertaste | Graben (Presslufthammer: gedrückt halten) |
 | F | Leiter hoch oder runter, unterwegs umkehren |
-| E | Werkbank im Garten öffnen und schließen |
-| Esc | Mauszeiger freigeben (Klick fängt ihn wieder ein) |
+| E | Werkbank öffnen, mit Figuren reden, im Gespräch weiter |
+| 1 / 2 | Antwort im Gespräch wählen |
+| M | Ton an oder aus |
+| Esc | Pausenmenü (dort auch „Neu anfangen“) |
 
 ## Aufbau
 
@@ -35,6 +37,9 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/hud.gd` | Anzeige: Tiefe, Kasse, Eimer, Lampe, Hinweise und Meldungen. |
 | `scripts/workbench_ui.gd` | Werkbank zum Aufrüsten, Helfer und Sammelbuch. |
 | `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
+| `scripts/gauge.gd` | Tiefenleiste im HUD und Querschnitt-Tafel im Garten. |
+| `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
+| `scripts/menu.gd` | Startbildschirm und Pausenmenü. |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
@@ -51,9 +56,11 @@ Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDAT
 
 **Paket 4 (fertig):** Begegnungen mit Herrn Krüger, Postbotin, Bauamt, Dr. Weber, Lokalzeitung und dem alten Maulwurf. Gespräche mit Antworten (Taste 1/2), Nebenaufträge Ehering und Ammonit, Folgen wie Fördergeld, Ordnungsgeld und Leserspenden.
 
-**Als Nächstes für Kapitel 1** (aus dem Prototyp übernehmen):
-- Tiefenleiste, Wandschilder, Querschnitt-Tafel
-- Töne und Musik
-- Startbildschirm, Pausenmenü, Sprachen (Deutsch und Englisch)
+**Paket 5 (fertig):** Meilensteine mit Meldungen, Tiefenleiste im HUD, Tiefen- und Wahrzeichen-Schilder an der Schachtwand, Querschnitt-Tafel im Garten, im Code erzeugte Töne, Startbildschirm und Pausenmenü mit „Neu anfangen“.
+
+**Offen für Kapitel 1:**
+- Sprachen (Deutsch und Englisch)
+- Echte Modelle und Aufnahmen statt Grundformen und erzeugter Töne
+- Musik
 
 Danach Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.

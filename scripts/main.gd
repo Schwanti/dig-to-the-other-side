@@ -7,6 +7,9 @@ const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const WorkbenchScript := preload("res://scripts/workbench_ui.gd")
 const DialogScript := preload("res://scripts/dialog_ui.gd")
+const GaugeScript := preload("res://scripts/gauge.gd")
+const MenuScript := preload("res://scripts/menu.gd")
+const TAFEL_POS := Vector3(0.0, 0.0, -3.8)
 
 const BENCH_POS := Vector3(4.6, 0.0, 2.6)
 const CONTAINER_POS := Vector3(-3.8, 0.0, 2.2)
@@ -55,6 +58,10 @@ var quest_timer := 0.0
 var dialog
 var actors: Dictionary = {}     # Figur -> {"node": Node3D, "bang": Label3D, "head": Node3D}
 var old_mole: Node3D
+# Fortschritt und Atmosphäre
+var tafel_gauge
+var menu
+var ambient_acc := 3.0
 
 
 func _ready() -> void:
@@ -84,13 +91,24 @@ func _ready() -> void:
 	add_child(dialog)
 	dialog.finished.connect(_on_dialog_finished)
 	_build_actors()
+	_build_tafel()
+	menu = MenuScript.new()
+	add_child(menu)
 
-	if Game.load_game() and Game.depth > 0.05:
+	var loaded := Game.load_game() and Game.depth > 0.05
+	if loaded:
 		player.place_on_surface()
-		Game.toast.emit("Spielstand geladen: %s tief, %s in der Kasse." % [Game.fmt_depth(Game.depth), Game.fmt_eur(Game.eur)], "big")
-	else:
-		Game.toast.emit("Grab los! Klick zum Graben. Ist der Eimer voll, kletterst du mit F hoch.", "big")
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Startbildschirm: das Spiel wartet, bis man auf Losgraben oder Weitergraben klickt
+	menu.open_start(loaded)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel") and not bench_ui.visible:
+		menu.open_pause()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("mute"):
+		Sfx.muted = not Sfx.muted
+		Game.toast.emit("Ton aus" if Sfx.muted else "Ton an", "")
 
 
 func _process(delta: float) -> void:
@@ -117,11 +135,19 @@ func _process(delta: float) -> void:
 		if not e.is_empty():
 			_show_old_mole()
 			dialog.start(e)
+	Game.check_milestones()
 	quest_timer += delta
 	if quest_timer > 0.5:
 		quest_timer = 0.0
 		Game.check_quests()
 		_update_board()
+		if player.state == "surface" or player.position.y > -25.0:
+			tafel_gauge.queue_redraw()
+	# Geräuschkulisse: oben Vögel, unten Tropfen
+	ambient_acc -= delta
+	if ambient_acc <= 0.0:
+		ambient_acc = 2.5 + randf() * 5.0
+		Sfx.play("chirp" if player.position.y > -2.0 else "drip", randf_range(0.9, 1.15), -6.0)
 	if clock - last_hit > 0.8:
 		combo = 0
 		combo_level = 0
@@ -142,6 +168,7 @@ func _process(delta: float) -> void:
 		"combo": combo, "combo_mult": _combo_mult(), "boosts": " · ".join(boosts),
 		"sonar": sonar_text, "aim_find": _aimed_find() >= 0, "bag": Game.bag.size(),
 		"quests": Game.quest_lines(), "helpers": Game.helper_rate(),
+		"player_depth": maxf(0.0, -player.position.y), "show_player": player.state != "bottom",
 	})
 
 	save_timer += delta
@@ -213,6 +240,14 @@ func _on_dig() -> void:
 		sparks.color = Color.WHITE if crit else Color("#ffcf3f")
 		sparks.amount = 30 if crit else 10
 		sparks.restart()
+	if Game.lv["tool"] == 3:
+		Sfx.play("jack", randf_range(0.9, 1.1), -4.0)
+	else:
+		Sfx.play("dig", randf_range(0.85, 1.1) * (1.0 + float(L["hard"]) * 0.12))
+	if crit:
+		Sfx.play("crit")
+	elif gold:
+		Sfx.play("gold", randf_range(0.9, 1.3), -6.0)
 	if crit:
 		hud.show_gain("GLÜCKSTREFFER +" + Game.fmt_len(r["m"]), Color.WHITE)
 	elif gold:
@@ -226,6 +261,7 @@ func _on_dig() -> void:
 			and randf() < (0.12 if Game.depth >= 16.0 else 0.02):
 		_spawn_find(_scatter(at), Game.RING)
 	if Game.load_kg >= Game.cap_kg() - 0.000001:
+		Sfx.play("full")
 		Game.toast.emit("Eimer voll! Ab nach oben mit F.", "warn")
 
 
@@ -298,6 +334,7 @@ func _spawn_find(at: Vector3, F: Dictionary) -> void:
 		glow.light_energy = 0.8
 		glow.position.y = 0.2
 		g.add_child(glow)
+		Sfx.play("find", 0.8 + r * 0.15)
 		if F.has("special"):
 			Game.toast.emit("Da glitzert ein goldener Ring!", "gold")
 		else:
@@ -358,6 +395,7 @@ func _collect(i: int) -> void:
 	finds.remove_at(i)
 	var F: Dictionary = f["F"]
 	var r: int = F["r"]
+	Sfx.play("pick", 1.0 + r * 0.15)
 	if F.has("special"):
 		Game.flags["ringFound"] = true
 		Game.toast.emit("Herrn Krügers Ehering! Innen steht „H & K 1962“. Bring ihn ihm.", "gold")
@@ -524,6 +562,44 @@ func _build_container_and_board() -> void:
 	pile.material_override = _mat(Color("#6e4c31"))
 	cont.add_child(pile)
 	_sign("CONTAINER", CONTAINER_POS + Vector3(0, 1.7, 0), Color("#e0a21c"))
+
+
+## Querschnitt-Tafel im Garten: die große Tiefenleiste mit der ganzen Erde,
+## gezeichnet in ein eigenes Bild, das als Textur auf der Tafel liegt.
+func _build_tafel() -> void:
+	var vp := SubViewport.new()
+	vp.size = Vector2i(512, 560)
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(vp)
+	tafel_gauge = GaugeScript.new()
+	tafel_gauge.big = true
+	tafel_gauge.size = Vector2(512, 560)
+	vp.add_child(tafel_gauge)
+	var t := Node3D.new()
+	t.position = TAFEL_POS
+	t.rotation.y = atan2(-TAFEL_POS.x, -TAFEL_POS.z)
+	add_child(t)
+	for part in [
+		[Vector3(0.1, 2.9, 0.1), Vector3(-0.92, 1.45, 0)],
+		[Vector3(0.1, 2.9, 0.1), Vector3(0.92, 1.45, 0)],
+		[Vector3(1.86, 2.02, 0.05), Vector3(0, 1.8, -0.03)],
+	]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _mesh_box(part[0])
+		mi.material_override = _mat(Color("#5e3f22"))
+		mi.position = part[1]
+		t.add_child(mi)
+	var face := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(1.76, 1.92)
+	face.mesh = qm
+	var fm := StandardMaterial3D.new()
+	fm.albedo_texture = vp.get_texture()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	face.material_override = fm
+	face.position = Vector3(0, 1.8, 0.0)
+	t.add_child(face)
+	player.obstacles.append([TAFEL_POS, 1.0])
 
 	# Auftragstafel, zum Loch gedreht
 	var board := Node3D.new()
@@ -707,9 +783,14 @@ func _queue_reveal(items: Array) -> void:
 		var F := Game.find_by_id(id)
 		var fast := reveal_queue.size() > 3
 		hud.show_reveal_start(Game.RARITY[F["r"]], reveal_queue.size() + 1)
-		await get_tree().create_timer(0.45 if fast else 0.85).timeout
+		for k in 3:
+			Sfx.play("knock", 1.0 + k * 0.08)
+			await get_tree().create_timer(0.12 if fast else 0.24).timeout
+		await get_tree().create_timer(0.1 if fast else 0.15).timeout
 		var res := Game.reveal(id)
 		hud.show_reveal_result(res, Game.RARITY[F["r"]])
+		Sfx.play("find", 0.8 + float(F["r"]) * 0.15)
+		Sfx.play("coins", 1.0, -4.0)
 		await get_tree().create_timer(0.7 if fast else 1.4).timeout
 	hud.hide_reveal()
 	revealing = false
@@ -742,6 +823,7 @@ func _update_gold(delta: float) -> void:
 		if gold_timer <= 0.0:
 			gold_timer = 50.0 + randf() * 60.0
 			gold_until = clock + 10.0
+			Sfx.play("find", 1.4)
 			Game.toast.emit("GOLDADER! 10 Sekunden lang ist jeder Schlag 5× so viel wert.", "gold")
 	gold_disc.visible = _gold_on()
 	if gold_disc.visible:
@@ -751,6 +833,7 @@ func _update_gold(delta: float) -> void:
 
 func _on_descend() -> void:
 	var m := Game.roll_mod()
+	Sfx.play("card")
 	if m["id"] == "gold":
 		gold_timer = 10.0
 	hud.show_mod_card("Gang %d%s" % [Game.trips + 1, ("  ·  Serie %d" % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
@@ -803,9 +886,11 @@ func _update_lamp(delta: float) -> void:
 	var ratio := Game.batt / Game.lamp_max()
 	if ratio < 0.3 and warned < 1:
 		warned = 1
+		Sfx.play("warn")
 		Game.toast.emit("Die Lampe wird schwach!", "warn")
 	if ratio < 0.1 and warned < 2:
 		warned = 2
+		Sfx.play("warn", 1.2)
 		Game.toast.emit("Gleich ist es dunkel! Hoch, sofort!", "warn")
 	if Game.batt <= 0.0:
 		_faint()

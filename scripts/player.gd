@@ -160,6 +160,7 @@ func _climb_step(delta: float) -> void:
 	_rung_acc += absf(position.y - before)
 	if _rung_acc > RUNG_STEP:
 		_rung_acc = 0.0
+		Sfx.play("rung", randf_range(0.95, 1.1), -8.0)
 	if climb_dir > 0 and position.y >= 0.0:
 		place_on_surface()
 		arrived_surface.emit()

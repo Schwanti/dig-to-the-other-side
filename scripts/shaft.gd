@@ -13,6 +13,13 @@ var rails: Array[MeshInstance3D] = []
 var rungs: MultiMeshInstance3D
 var rung_count := -1
 
+# Tiefenschilder an der Wand neben der Leiter, Wahrzeichen gegenüber
+const MARK_DEPTHS := [1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800]
+const SIGN_ANGLE := 0.5
+const LANDMARK_ANGLE := -0.9
+var mark_idx := 0
+var landmark_idx := 0
+
 
 func _ready() -> void:
 	for i in Game.LAYERS.size():
@@ -120,6 +127,49 @@ func update_depth(d: float) -> void:
 	floor_mesh.position.y = -d - 0.05
 	floor_mesh.material_override = layer_mats[Game.layer_idx(maxf(0.0, d - 0.000001))]
 	_update_ladder(d)
+	_update_signs(d)
+
+
+## Schilder entstehen, sobald die Sohle an ihnen vorbei ist.
+func _update_signs(d: float) -> void:
+	while mark_idx < MARK_DEPTHS.size() and d >= float(MARK_DEPTHS[mark_idx]) + 0.4:
+		var md: float = MARK_DEPTHS[mark_idx]
+		mark_idx += 1
+		var plate := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.48, 0.21, 0.02)
+		plate.mesh = bm
+		var pm := StandardMaterial3D.new()
+		pm.albedo_color = Color("#1d1007")
+		plate.material_override = pm
+		_place_on_wall(plate, SIGN_ANGLE, -md + 0.35, 0.03)
+		var l := Label3D.new()
+		l.text = "-%s m" % Game.fmt_num(md)
+		l.font_size = 44
+		l.pixel_size = 0.004
+		l.modulate = Color("#f2c14e")
+		l.outline_size = 0
+		_place_on_wall(l, SIGN_ANGLE, -md + 0.35, 0.045)
+	# Wahrzeichen: große, leuchtende Schilder
+	var landmarks: Array = Game.MILESTONES.filter(func(m): return m.has("name") and float(m["d"]) >= 5.0)
+	while landmark_idx < landmarks.size() and d >= float(landmarks[landmark_idx]["d"]) + 0.6:
+		var m: Dictionary = landmarks[landmark_idx]
+		landmark_idx += 1
+		var l := Label3D.new()
+		l.text = "-%s m\n%s" % [Game.fmt_num(float(m["d"])), str(m["name"]).to_upper()]
+		l.font_size = 56
+		l.pixel_size = 0.005
+		l.modulate = Color("#7fd0ff")
+		l.outline_size = 10
+		l.outline_modulate = Color("#0c2233")
+		_place_on_wall(l, LANDMARK_ANGLE, -float(m["d"]) + 1.6, 0.04)
+
+
+## Setzt ein Objekt an die Schachtwand, Vorderseite zur Mitte.
+func _place_on_wall(node: Node3D, angle: float, y: float, inset: float) -> void:
+	node.position = Vector3(cos(angle) * (Game.R - inset), y, sin(angle) * (Game.R - inset))
+	node.rotation.y = atan2(-cos(angle), -sin(angle))
+	add_child(node)
 
 
 func _update_ladder(d: float) -> void:

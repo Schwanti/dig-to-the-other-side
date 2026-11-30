@@ -61,12 +61,14 @@ func start(e: Dictionary) -> void:
 	stage = "lines"
 	active = true
 	visible = true
+	Sfx.play("card")
 	_render()
 
 
 func advance() -> void:
 	if not active or stage == "choose":
 		return
+	Sfx.play("blip", randf_range(0.95, 1.1), -4.0)
 	idx += 1
 	if idx < lines.size():
 		_render()

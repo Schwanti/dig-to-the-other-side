@@ -101,6 +101,38 @@ var QUESTS: Array = [
 	{"id": "d100", "t": "Erreiche 100 m Tiefe", "r": 400},
 ]
 
+# ---------- Meilensteine ----------
+const GAUGE_MAX := 800.0   # Tiefenleiste in Kapitel 1 reicht bis zum Granit
+var ms := 0                # nächster noch nicht erreichter Meilenstein
+# name = Eintrag auf der Tiefenleiste und als Schild an der Wand
+var MILESTONES: Array = [
+	{"d": 0.4, "t": "Eine Wurzel. Der Apfelbaum ist bestimmt sauer."},
+	{"d": 1.0, "name": "Rasen durch", "t": "Ein Meter. Der Rasen ist hinüber."},
+	{"d": 5.0, "name": "Haushoch", "t": "So tief, wie das Haus hoch ist."},
+	{"d": 12.0, "name": "Grundwasser", "t": "Grundwasser. Deine Socken sind nass.", "sound": "splash"},
+	{"d": 20.0, "t": "Schau mal nach oben.", "big": true},
+	{"d": 30.0, "name": "Sandstein", "t": "Sandstein. Hier liegen die richtig alten Sachen.", "big": true},
+	{"d": 93.0, "name": "Freiheitsstatue", "t": "Die Freiheitsstatue passt samt Sockel ins Loch."},
+	{"d": 157.0, "name": "Kölner Dom", "t": "Tiefer als der Kölner Dom hoch ist."},
+	{"d": 330.0, "name": "Eiffelturm", "t": "Der Eiffelturm passt jetzt kopfüber ins Loch."},
+	{"d": 352.0, "name": "Mond", "t": "Der Ausgang über dir ist jetzt kleiner als der Vollmond am Himmel.", "big": true},
+	{"d": 800.0, "name": "Granit", "t": "Granit. Ab hier wird es richtig hart.", "big": true},
+]
+
+func check_milestones() -> void:
+	while ms < MILESTONES.size() and depth >= float(MILESTONES[ms]["d"]):
+		var m: Dictionary = MILESTONES[ms]
+		ms += 1
+		toast.emit(m["t"], "big" if m.get("big", false) else "")
+		Sfx.play(m.get("sound", "quest" if m.get("big", false) else "blip"))
+
+func next_milestone() -> Dictionary:
+	for m in MILESTONES:
+		if m.has("name") and float(m["d"]) > depth:
+			return m
+	return {}
+
+
 # ---------- Begegnungen ----------
 var flags: Dictionary = {}     # Folgen von Gesprächen (Ring gefunden, Gebühr bezahlt …)
 var enc: Dictionary = {}       # erledigte Gespräche
@@ -209,7 +241,7 @@ func enc_apply(id: String, choice: int) -> void:
 				_earn(500.0, "Fördergeld vom Bauamt: +500 €")
 			else:
 				eur = maxf(0.0, eur - 200.0)
-				toast.emit("Ordnungsgeld: −200 €", "warn")
+				toast.emit("Ordnungsgeld: -200 €", "warn")
 		"press":
 			if choice == 0:
 				flags["famous"] = true
@@ -364,6 +396,7 @@ func buy(k: String) -> bool:
 	if k == "lamp":
 		batt = lamp_max()
 	toast.emit("%s gekauft!" % n["name"], "big")
+	Sfx.play("buy")
 	save_game()
 	return true
 
@@ -415,6 +448,7 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	best_load = maxf(best_load, load_kg)
 	var extra := "" if mults.is_empty() else "  (" + " · ".join(mults) + ")"
 	toast.emit("Gang %d: %s kg Aushub = %s%s" % [trips, fmt_num(load_kg, 1), fmt_eur(total), extra], "money")
+	Sfx.play("coins")
 	if knapp:
 		toast.emit("KNAPP GESCHAFFT! Der ganze Gang zählt ×1,5.", "gold")
 	if total > best_trip:
@@ -442,6 +476,7 @@ func buy_helper(h: Dictionary) -> bool:
 	n[h["id"]] += 1
 	if n[h["id"]] == 1:
 		toast.emit("%s packt mit an!" % h["name"], "big")
+	Sfx.play("buy")
 	save_game()
 	return true
 
@@ -451,6 +486,7 @@ func buy_extra(e: Dictionary) -> bool:
 	eur -= float(e["cost"])
 	ex[e["id"]] = true
 	toast.emit("%s gekauft!" % e["name"], "big")
+	Sfx.play("buy")
 	save_game()
 	return true
 
@@ -472,6 +508,7 @@ func check_quests() -> void:
 			eur += float(q["r"])
 			total_eur += float(q["r"])
 			toast.emit("Auftrag erledigt: %s  ·  +%s" % [q["t"], fmt_eur(q["r"])], "big")
+			Sfx.play("quest")
 
 func quest_lines() -> Array:
 	var out: Array = side_lines()
@@ -512,6 +549,7 @@ func new_sonar() -> void:
 	var d := depth + minf(reach * 0.85, 1.2 + randf() * maxf(1.0, reach * 0.7))
 	sonar = {"d": d, "k": k["id"]}
 	toast.emit("Echolot: %s %s unter der Sohle!" % [k["name"], fmt_len(d - depth)], "big")
+	Sfx.play("sonar")
 
 func sonar_kind() -> Dictionary:
 	for k in SONAR_KINDS:
@@ -562,7 +600,7 @@ func save_game() -> void:
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
 		"n": n, "ex": ex, "q_done": q_done, "best_mult": best_mult, "best_load": best_load,
-		"flags": flags, "enc": enc,
+		"flags": flags, "enc": enc, "ms": ms,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -596,6 +634,10 @@ func load_game() -> bool:
 	q_done = data.get("q_done", {})
 	flags = data.get("flags", {})
 	enc = data.get("enc", {})
+	ms = int(data.get("ms", 0))
+	# Ältere Spielstände: schon erreichte Meilensteine nicht noch einmal melden
+	while ms < MILESTONES.size() and depth >= float(MILESTONES[ms]["d"]):
+		ms += 1
 	var saved_n: Dictionary = data.get("n", {})
 	for k in n.keys():
 		n[k] = int(saved_n.get(k, 0))
@@ -614,7 +656,7 @@ func reset_game() -> void:
 	trips = 0; sold_kg = 0.0; streak = 0; best_trip = 0.0; mod = {}
 	bag = []; book = {}; found_total = 0; best_rarity = -1; sonar = {}
 	n = {"mole": 0, "kid": 0}; ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
-	flags = {}; enc = {}
+	flags = {}; enc = {}; ms = 0
 	for k in lv.keys():
 		lv[k] = 0
 	batt = lamp_max()
@@ -667,6 +709,7 @@ func _setup_input() -> void:
 	_add_key("climb", KEY_F)
 	_add_key("use", KEY_E)
 	_add_key("dig_key", KEY_SPACE)
+	_add_key("mute", KEY_M)
 	_add_mouse("dig", MOUSE_BUTTON_LEFT)
 
 func _add_key(action: String, key: Key) -> void:

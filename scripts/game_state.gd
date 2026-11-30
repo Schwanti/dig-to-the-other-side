@@ -101,6 +101,155 @@ var QUESTS: Array = [
 	{"id": "d100", "t": "Erreiche 100 m Tiefe", "r": 400},
 ]
 
+# ---------- Begegnungen ----------
+var flags: Dictionary = {}     # Folgen von Gesprächen (Ring gefunden, Gebühr bezahlt …)
+var enc: Dictionary = {}       # erledigte Gespräche
+var RING: Dictionary = {"id": "ring", "name": "Herrn Krügers Ehering", "r": 3, "val": 0, "layers": [], "special": true}
+var NPCS: Dictionary = {
+	"kruger": {"name": "Herr Krüger, Nachbar", "short": "Herrn Krüger", "pos": Vector3(1.6, 0, 9.8),
+		"look": {"shirt": "#b9a27e", "pants": "#4d4a44", "skin": "#e8c4a0", "hat": "#6b5338"}},
+	"post": {"name": "Die Postbotin", "short": "der Postbotin", "pos": Vector3(-1.8, 0, 5.4),
+		"look": {"shirt": "#f2c14e", "pants": "#2e3d63", "skin": "#c99772", "hat": "#2e3d63", "prop": "bag"}},
+	"geo": {"name": "Dr. Weber, Geologin", "short": "Dr. Weber", "pos": Vector3(3.4, 0, 5.0),
+		"look": {"shirt": "#3f6b4a", "pants": "#3a3a3a", "skin": "#f0cfae", "hard": "#f4f4f0", "prop": "hammer"}},
+	"amt": {"name": "Herr Schulz, Bauamt", "short": "Herrn Schulz", "pos": Vector3(0.2, 0, 5.9),
+		"look": {"shirt": "#6b7078", "pants": "#3c3f44", "skin": "#e3b894", "prop": "clipboard"}},
+	"press": {"name": "Frau Aydın, Lokalzeitung", "short": "Frau Aydın", "pos": Vector3(-3.4, 0, 5.6),
+		"look": {"shirt": "#c0392b", "pants": "#2b2b2b", "skin": "#c9946b", "hair": "#2a1a12", "prop": "camera"}},
+	"mole": {"name": "Ein sehr alter Maulwurf", "short": "dem Maulwurf"},
+}
+# Reihenfolge = Priorität pro Figur
+var ENC: Array = [
+	{"id": "kring", "npc": "kruger"},
+	{"id": "k1", "npc": "kruger"},
+	{"id": "k2", "npc": "kruger"},
+	{"id": "kq", "npc": "kruger", "choices": ["Ich halte die Augen offen.", "Ich bin doch kein Fundbüro."]},
+	{"id": "k3", "npc": "kruger"},
+	{"id": "k4", "npc": "kruger"},
+	{"id": "k5", "npc": "kruger"},
+	{"id": "k6", "npc": "kruger"},
+	{"id": "post", "npc": "post", "choices": ["Gebühr zahlen (50 €)", "Brief ins Loch werfen"], "need": [50, 0]},
+	{"id": "geo", "npc": "geo"},
+	{"id": "geodone", "npc": "geo"},
+	{"id": "amt", "npc": "amt"},
+	{"id": "press", "npc": "press", "choices": ["Ich grabe nach Neuseeland.", "Ich suche Herrn Krügers Teich."]},
+	{"id": "mole", "npc": "mole"},
+]
+
+func flag(k: String) -> bool:
+	return bool(flags.get(k, false))
+
+func enc_when(id: String) -> bool:
+	match id:
+		"kring": return flag("ringFound") and not flag("ringGiven")
+		"k1": return trips >= 1
+		"k2": return depth >= 5.0
+		"kq": return depth >= 8.0
+		"k3": return depth >= 12.0
+		"k4": return depth >= 30.0
+		"k5": return depth >= 157.0
+		"k6": return depth >= 250.0
+		"post": return depth >= 20.0
+		"geo": return depth >= 32.0
+		"geodone": return flag("geoQuest") and book.has("ammonit") and not flag("geoDone")
+		"amt": return depth >= 60.0 and enc.has("post")
+		"press": return depth >= 100.0
+		"mole": return depth >= 22.0
+	return false
+
+func enc_lines(id: String) -> Array:
+	match id:
+		"kring": return ["Ist das … mein Ring?", "Da steht es ja: „H & K 1962“. Hannelore wird weinen. Ich weine auch gleich.", "Hier, nehmen Sie das. Keine Widerrede."]
+		"k1": return ["Na, Nachbar! Legen Sie einen Gartenteich an?", "Schön, schön. Meine Frau wollte auch immer einen."]
+		"k2": return ["Für einen Teich ist das aber ganz schön tief.", "Ich sag ja nichts. Ich schau nur."]
+		"kq": return ["Sagen Sie mal … 1987 ist mir beim Rosenschneiden mein Ehering über den Zaun gefallen.", "Wir haben nie wieder was gefunden. Wenn Sie da unten zufällig …?"]
+		"k3": return ["Ist das Grundwasser da unten? Mein Keller ist seit Dienstag feucht.", "Zufall, bestimmt."]
+		"k4": return ["Ich habe die Stadt angerufen. Nur damit Sie es wissen.", "Die haben gelacht. Gelacht!"]
+		"k5": return ["Mein Schwager wohnt in Köln. Ich hab ihm erzählt, Ihr Loch ist tiefer als der Dom hoch ist.", "Er hat aufgelegt."]
+		"k6": return ["Darf ich mal runterschauen?", "…", "……", "Ich geh jetzt besser rein."]
+		"post": return ["Einschreiben vom Bauamt für Sie. Bitte hier unterschreiben.", "„Ihr Vorhaben ‚Gartenloch, Tiefe unbekannt‘ ist genehmigungspflichtig. Bearbeitungsgebühr: 50 €.“"]
+		"geo": return ["Dr. Weber, Geologie. Ihr Loch geht gerade an der Uni herum!", "Sie sind bald im Sandstein, da liegen Ammoniten. Bringen Sie mir einen, dann zahle ich 600 €.", "Und ich zeige Ihnen, wie man Fossilien findet."]
+		"geodone": return ["Ein Ammonit! Schauen Sie sich diese Windungen an.", "Hier sind 600 €. Und nehmen Sie meinen Geologenhammer: Ab jetzt finden Sie doppelt so oft etwas."]
+		"amt":
+			if flag("permit"):
+				return ["Schulz, Bauamt. Routinekontrolle.", "Gebühr bezahlt, Absperrung … na ja. Alles in Ordnung.", "Für so viel Bürgerengagement gibt es sogar Fördergeld: 500 €."]
+			return ["Schulz, Bauamt. Sie haben auf unser Schreiben nicht reagiert.", "Das macht ein Ordnungsgeld von 200 €. Und stellen Sie bitte ein Schild auf."]
+		"press": return ["Aydın, Lokalzeitung. Die ganze Straße redet über Ihr Loch.", "Was machen Sie hier eigentlich?"]
+		"mole": return ["Ein sehr alter Maulwurf schiebt sich aus der Wand und blinzelt dich an.", "„Ihr Menschen grabt immer so laut.“", "„Aber ihr grabt tief. Das gefällt mir. Ich helfe dir.“"]
+	return []
+
+func enc_reply(id: String, choice: int) -> Array:
+	match id:
+		"kq": return ["Das wäre wunderbar. Er ist golden, innen steht „H & K 1962“.", "Der müsste so ab zehn Metern liegen. Der Boden hier wandert ja."] if choice == 0 else ["Na gut. War ja nur eine Frage."]
+		"post": return ["Ordnung muss sein. Schönen Tag noch!"] if choice == 0 else ["Das hab ich jetzt nicht gesehen."]
+		"press": return ["… Nach Neuseeland. Das kommt auf die Titelseite!", "Unsere Leser werden Ihnen bestimmt etwas spenden."] if choice == 0 else ["Okay … ich schreibe einfach „Anwohner gräbt“."]
+	return []
+
+## Folgen eines Gesprächs. choice = -1, wenn es keine Auswahl gab.
+func enc_apply(id: String, choice: int) -> void:
+	match id:
+		"kring":
+			flags["ringGiven"] = true
+			_earn(400.0, "Herr Krüger gibt dir 400 €.")
+		"kq":
+			flags["ringQuest"] = true
+		"post":
+			if choice == 0:
+				eur -= 50.0
+				flags["permit"] = true
+			else:
+				flags["permit"] = false
+		"geo":
+			flags["geoQuest"] = true
+		"geodone":
+			flags["geoDone"] = true
+			_earn(600.0, "Geologenhammer: Klumpen tauchen jetzt doppelt so oft auf.")
+		"amt":
+			if flag("permit"):
+				_earn(500.0, "Fördergeld vom Bauamt: +500 €")
+			else:
+				eur = maxf(0.0, eur - 200.0)
+				toast.emit("Ordnungsgeld: −200 €", "warn")
+		"press":
+			if choice == 0:
+				flags["famous"] = true
+		"mole":
+			n["mole"] += 1
+			toast.emit("Der alte Maulwurf gräbt jetzt mit.", "big")
+
+func _earn(v: float, text: String) -> void:
+	eur += v
+	total_eur += v
+	toast.emit(text, "money")
+
+## Nächstes offenes Gespräch einer Figur, sonst leer.
+func pending_for(npc: String) -> Dictionary:
+	for e in ENC:
+		if e["npc"] == npc and not enc.has(e["id"]) and enc_when(e["id"]):
+			return e
+	return {}
+
+func npc_visible(npc: String) -> bool:
+	if not pending_for(npc).is_empty():
+		return true
+	match npc:
+		"kruger": return trips >= 1
+		"geo": return flag("geoQuest") and not flag("geoDone")
+	return false
+
+## Nebenaufträge aus Gesprächen, erscheinen über den normalen Aufträgen.
+func side_lines() -> Array:
+	var out: Array = []
+	if flag("ringQuest") and not flag("ringGiven"):
+		out.append("★ Ring zu Herrn Krüger bringen" if flag("ringFound") else "★ Krügers Ehering finden (ab 10 m)")
+	if flag("geoQuest") and not flag("geoDone"):
+		out.append("★ Dr. Weber den Ammoniten zeigen" if book.has("ammonit") else "★ Einen Ammoniten für Dr. Weber finden")
+	for npc in ["kruger", "post", "geo", "amt", "press"]:
+		if not pending_for(npc).is_empty():
+			out.append("★ Jemand im Garten will mit dir reden (!)")
+			break
+	return out
+
 func quest_ok(id: String) -> bool:
 	match id:
 		"d1": return depth >= 1.0
@@ -254,6 +403,9 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	if knapp:
 		m *= 1.5
 		mults.append("Knapp ×1,5")
+	if flag("famous"):
+		m *= 1.15
+		mults.append("Leserspenden +15 %")
 	var total := roundf(load_val * m)
 	eur += total
 	total_eur += total
@@ -322,7 +474,7 @@ func check_quests() -> void:
 			toast.emit("Auftrag erledigt: %s  ·  +%s" % [q["t"], fmt_eur(q["r"])], "big")
 
 func quest_lines() -> Array:
-	var out: Array = []
+	var out: Array = side_lines()
 	for i in open_quests():
 		out.append("%s  (+%d €)" % [QUESTS[i]["t"], QUESTS[i]["r"]])
 	return out
@@ -410,6 +562,7 @@ func save_game() -> void:
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
 		"n": n, "ex": ex, "q_done": q_done, "best_mult": best_mult, "best_load": best_load,
+		"flags": flags, "enc": enc,
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -441,6 +594,8 @@ func load_game() -> bool:
 	best_load = float(data.get("best_load", 0.0))
 	ex = data.get("ex", {})
 	q_done = data.get("q_done", {})
+	flags = data.get("flags", {})
+	enc = data.get("enc", {})
 	var saved_n: Dictionary = data.get("n", {})
 	for k in n.keys():
 		n[k] = int(saved_n.get(k, 0))
@@ -459,6 +614,7 @@ func reset_game() -> void:
 	trips = 0; sold_kg = 0.0; streak = 0; best_trip = 0.0; mod = {}
 	bag = []; book = {}; found_total = 0; best_rarity = -1; sonar = {}
 	n = {"mole": 0, "kid": 0}; ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
+	flags = {}; enc = {}
 	for k in lv.keys():
 		lv[k] = 0
 	batt = lamp_max()

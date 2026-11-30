@@ -33,7 +33,8 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle und Leiter. |
 | `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern. |
 | `scripts/hud.gd` | Anzeige: Tiefe, Kasse, Eimer, Lampe, Hinweise und Meldungen. |
-| `scripts/workbench_ui.gd` | Werkbank zum Aufrüsten. |
+| `scripts/workbench_ui.gd` | Werkbank zum Aufrüsten, Helfer und Sammelbuch. |
+| `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
@@ -48,8 +49,10 @@ Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDAT
 
 **Paket 3 (fertig):** Helfer (Maulwurf, Nachbarskinder im Loch), Kaffeemaschine, Gang-Karte „Maulwurf-Party“, 14 Aufträge im HUD und auf einer Tafel im Garten, Container mit wachsendem Aushubhaufen.
 
+**Paket 4 (fertig):** Begegnungen mit Herrn Krüger, Postbotin, Bauamt, Dr. Weber, Lokalzeitung und dem alten Maulwurf. Gespräche mit Antworten (Taste 1/2), Nebenaufträge Ehering und Ammonit, Folgen wie Fördergeld, Ordnungsgeld und Leserspenden.
+
 **Als Nächstes für Kapitel 1** (aus dem Prototyp übernehmen):
-- Begegnungen (Herr Krüger und Co.), Tiefenleiste, Schilder, Querschnitt-Tafel
+- Tiefenleiste, Wandschilder, Querschnitt-Tafel
 - Töne und Musik
 - Startbildschirm, Pausenmenü, Sprachen (Deutsch und Englisch)
 

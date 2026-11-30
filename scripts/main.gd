@@ -6,6 +6,7 @@ const ShaftScript := preload("res://scripts/shaft.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const WorkbenchScript := preload("res://scripts/workbench_ui.gd")
+const DialogScript := preload("res://scripts/dialog_ui.gd")
 
 const BENCH_POS := Vector3(4.6, 0.0, 2.6)
 const CONTAINER_POS := Vector3(-3.8, 0.0, 2.2)
@@ -50,6 +51,10 @@ var mole_acc := 0.0
 var pile: MeshInstance3D
 var board_label: Label3D
 var quest_timer := 0.0
+# Begegnungen
+var dialog
+var actors: Dictionary = {}     # Figur -> {"node": Node3D, "bang": Label3D, "head": Node3D}
+var old_mole: Node3D
 
 
 func _ready() -> void:
@@ -75,6 +80,10 @@ func _ready() -> void:
 	kids = Node3D.new()
 	add_child(kids)
 	player.obstacles = [[BENCH_POS, 1.2], [CONTAINER_POS, 1.5], [BOARD_POS, 0.6]]
+	dialog = DialogScript.new()
+	add_child(dialog)
+	dialog.finished.connect(_on_dialog_finished)
+	_build_actors()
 
 	if Game.load_game() and Game.depth > 0.05:
 		player.place_on_surface()
@@ -100,6 +109,14 @@ func _process(delta: float) -> void:
 	if not Game.sonar.is_empty() and Game.depth >= float(Game.sonar["d"]):
 		_sonar_reached()
 	_update_helpers(delta)
+	_update_actors(delta)
+	player.climb_locked = dialog.active
+	# Der alte Maulwurf meldet sich von selbst, unten im Loch
+	if player.state == "bottom" and not dialog.active and not bench_ui.visible:
+		var e: Dictionary = Game.pending_for("mole")
+		if not e.is_empty():
+			_show_old_mole()
+			dialog.start(e)
 	quest_timer += delta
 	if quest_timer > 0.5:
 		quest_timer = 0.0
@@ -141,6 +158,10 @@ func _notification(what: int) -> void:
 # ---------- Graben ----------
 func _on_dig() -> void:
 	if cooldown > 0.0 or bench_ui.visible:
+		return
+	if dialog.active:
+		cooldown = 0.2
+		dialog.advance()
 		return
 	if player.state == "surface":
 		cooldown = 1.0
@@ -198,8 +219,12 @@ func _on_dig() -> void:
 		hud.show_gain("GOLD ×5 +" + Game.fmt_len(r["m"]), Color("#ffcf3f"))
 	else:
 		hud.show_gain("+" + Game.fmt_len(r["m"]))
-	if randf() < Game.FIND_CHANCE * (2.0 if Game.mod_is("finds") else 1.0):
+	if randf() < Game.FIND_CHANCE * (2.0 if Game.mod_is("finds") else 1.0) * (2.0 if Game.flag("geoDone") else 1.0):
 		_spawn_find(_scatter(at), Game.roll_find())
+	# Herrn Krügers Ehering, sobald man ihm versprochen hat, die Augen offen zu halten
+	if Game.flag("ringQuest") and not Game.flag("ringFound") and Game.depth >= 10.0 and not _ring_lying() \
+			and randf() < (0.12 if Game.depth >= 16.0 else 0.02):
+		_spawn_find(_scatter(at), Game.RING)
 	if Game.load_kg >= Game.cap_kg() - 0.000001:
 		Game.toast.emit("Eimer voll! Ab nach oben mit F.", "warn")
 
@@ -217,7 +242,27 @@ func _spawn_find(at: Vector3, F: Dictionary) -> void:
 		mat.emission_enabled = true
 		mat.emission = col
 		mat.emission_energy_multiplier = 0.3 + r * 0.35
-	for part in [[0.09, Vector3(0, 0.04, 0), Vector3(1.3, 0.8, 1.05)], [0.05, Vector3(0.07, 0.03, 0.03), Vector3.ONE]]:
+	var parts := [[0.09, Vector3(0, 0.04, 0), Vector3(1.3, 0.8, 1.05)], [0.05, Vector3(0.07, 0.03, 0.03), Vector3.ONE]]
+	if F.has("special"):
+		# Der Ehering ist kein Klumpen, man erkennt ihn sofort
+		parts = []
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.04
+		tm.outer_radius = 0.056
+		ring.mesh = tm
+		var gm := StandardMaterial3D.new()
+		gm.albedo_color = Color("#ffd66b")
+		gm.metallic = 0.9
+		gm.roughness = 0.2
+		gm.emission_enabled = true
+		gm.emission = Color("#ffd66b")
+		gm.emission_energy_multiplier = 0.4
+		ring.material_override = gm
+		ring.position.y = 0.03
+		ring.rotation.x = 0.4
+		g.add_child(ring)
+	for part in parts:
 		var sm := SphereMesh.new()
 		sm.radius = part[0]
 		sm.height = part[0] * 1.5
@@ -253,14 +298,30 @@ func _spawn_find(at: Vector3, F: Dictionary) -> void:
 		glow.light_energy = 0.8
 		glow.position.y = 0.2
 		g.add_child(glow)
-		Game.toast.emit("Da glitzert was: %s!" % Game.RARITY[r]["name"], "big")
+		if F.has("special"):
+			Game.toast.emit("Da glitzert ein goldener Ring!", "gold")
+		else:
+			Game.toast.emit("Da glitzert was: %s!" % Game.RARITY[r]["name"], "big")
 	add_child(g)
 	g.position = Vector3(at.x, -Game.depth - 0.015, at.z)
 	finds.append({"node": g, "F": F})
-	# Höchstens vier Klumpen gleichzeitig: der älteste verschwindet
+	# Höchstens vier Klumpen gleichzeitig: der älteste verschwindet (der Ring bleibt)
 	if finds.size() > 4:
-		var old: Dictionary = finds.pop_front()
+		var drop := 0
+		for i in finds.size():
+			if not finds[i]["F"].has("special"):
+				drop = i
+				break
+		var old: Dictionary = finds[drop]
+		finds.remove_at(drop)
 		old["node"].queue_free()
+
+
+func _ring_lying() -> bool:
+	for f in finds:
+		if f["F"].has("special"):
+			return true
+	return false
 
 
 func _scatter(p: Vector3) -> Vector3:
@@ -297,10 +358,14 @@ func _collect(i: int) -> void:
 	finds.remove_at(i)
 	var F: Dictionary = f["F"]
 	var r: int = F["r"]
-	Game.bag.append(F["id"])
-	Game.found_total += 1
-	Game.best_rarity = maxi(Game.best_rarity, r)
-	Game.toast.emit("Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben." % [Game.RARITY[r]["glow"], Game.RARITY[r]["name"]], "big" if r >= 2 else "")
+	if F.has("special"):
+		Game.flags["ringFound"] = true
+		Game.toast.emit("Herrn Krügers Ehering! Innen steht „H & K 1962“. Bring ihn ihm.", "gold")
+	else:
+		Game.bag.append(F["id"])
+		Game.found_total += 1
+		Game.best_rarity = maxi(Game.best_rarity, r)
+		Game.toast.emit("Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben." % [Game.RARITY[r]["glow"], Game.RARITY[r]["name"]], "big" if r >= 2 else "")
 	# Der Klumpen fliegt in die Hand
 	var node: Node3D = f["node"]
 	for c in node.get_children():
@@ -497,6 +562,140 @@ func _update_board() -> void:
 	board_label.text = "\n".join(lines)
 
 
+# ---------- Begegnungen ----------
+func _build_actors() -> void:
+	for id in Game.NPCS.keys():
+		var N: Dictionary = Game.NPCS[id]
+		if not N.has("look"):
+			continue
+		var node := _make_person(N["look"])
+		var pos: Vector3 = N["pos"]
+		node.position = pos
+		node.rotation.y = atan2(-pos.x, -pos.z)   # Blick zum Loch
+		node.visible = false
+		add_child(node)
+		var bang := Label3D.new()
+		bang.text = "!"
+		bang.font_size = 160
+		bang.pixel_size = 0.004
+		bang.outline_size = 24
+		bang.modulate = Color("#f2c14e")
+		bang.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		bang.position.y = 2.25
+		node.add_child(bang)
+		actors[id] = {"node": node, "bang": bang, "head": node.get_meta("head")}
+		player.obstacles.append([pos, 0.45])
+
+
+func _update_actors(_delta: float) -> void:
+	for id in actors.keys():
+		var a: Dictionary = actors[id]
+		var node: Node3D = a["node"]
+		var pending := not Game.pending_for(id).is_empty()
+		node.visible = Game.npc_visible(id)
+		var bang: Label3D = a["bang"]
+		bang.visible = pending
+		bang.position.y = 2.25 + sin(clock * 4.0) * 0.06
+		var head: Node3D = a["head"]
+		var talking: bool = dialog.active and dialog.enc_data.get("npc", "") == id
+		head.position.y = 1.7 + (absf(sin(clock * 8.0)) * 0.02 if talking else 0.0)
+	if old_mole and old_mole.visible and not old_mole.has_meta("sinking"):
+		old_mole.position.y = -Game.depth
+
+
+func _near_npc() -> String:
+	if player.state != "surface":
+		return ""
+	var best := ""
+	var best_d := 2.9
+	for id in actors.keys():
+		var node: Node3D = actors[id]["node"]
+		if not node.visible or Game.pending_for(id).is_empty():
+			continue
+		var d := Vector2(player.position.x - node.position.x, player.position.z - node.position.z).length()
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+
+func _on_dialog_finished(id: String) -> void:
+	if id == "mole" and old_mole:
+		# Der Maulwurf gräbt sich wieder ein
+		old_mole.set_meta("sinking", true)
+		var tw := create_tween()
+		tw.tween_property(old_mole, "position:y", old_mole.position.y - 0.5, 1.0)
+		tw.tween_callback(old_mole.queue_free)
+		old_mole = null
+	Game.check_quests()
+
+
+func _show_old_mole() -> void:
+	old_mole = Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = _mesh_sphere(0.2, false)
+	body.material_override = _mat(Color("#3b2a22"))
+	body.scale = Vector3(1.0, 0.75, 1.3)
+	body.position.y = 0.12
+	old_mole.add_child(body)
+	var nose := MeshInstance3D.new()
+	nose.mesh = _mesh_sphere(0.04, false)
+	nose.material_override = _mat(Color("#e79aa0"))
+	nose.position = Vector3(0, 0.14, 0.27)
+	old_mole.add_child(nose)
+	for x in [-0.06, 0.06]:
+		var glass := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.026
+		tm.outer_radius = 0.036
+		glass.mesh = tm
+		glass.material_override = _mat(Color("#cfcfcf"), 0.3)
+		glass.position = Vector3(x, 0.2, 0.22)
+		glass.rotation.x = PI / 2.0
+		old_mole.add_child(glass)
+	add_child(old_mole)
+	var at := _aim_point()
+	old_mole.position = Vector3(at.x * 0.6, -Game.depth, at.z * 0.6)
+	var cam_pos: Vector3 = player.cam.global_position
+	old_mole.rotation.y = atan2(cam_pos.x - old_mole.position.x, cam_pos.z - old_mole.position.z)
+
+
+## Eine einfache Figur aus Grundformen, +Z ist vorne.
+func _make_person(look: Dictionary) -> Node3D:
+	var g := Node3D.new()
+	var add := func(mesh: Mesh, color: Color, pos: Vector3) -> MeshInstance3D:
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = _mat(color)
+		mi.position = pos
+		g.add_child(mi)
+		return mi
+	add.call(_mesh_box(Vector3(0.3, 0.85, 0.22)), Color(look["pants"]), Vector3(0, 0.425, 0))
+	add.call(_mesh_cyl(0.22, 0.2, 0.66), Color(look["shirt"]), Vector3(0, 1.18, 0))
+	add.call(_mesh_box(Vector3(0.09, 0.6, 0.1)), Color(look["shirt"]), Vector3(-0.27, 1.13, 0))
+	add.call(_mesh_box(Vector3(0.09, 0.6, 0.1)), Color(look["shirt"]), Vector3(0.27, 1.13, 0))
+	var head: MeshInstance3D = add.call(_mesh_sphere(0.16, false), Color(look["skin"]), Vector3(0, 1.7, 0))
+	for x in [-0.055, 0.055]:
+		var eye: MeshInstance3D = add.call(_mesh_sphere(0.022, false), Color("#1b1b1b"), Vector3(x, 0.03, 0.145))
+		eye.reparent(head, false)
+	if look.has("hat"):
+		add.call(_mesh_cyl(0.17, 0.17, 0.07), Color(look["hat"]), Vector3(0, 1.83, 0))
+		add.call(_mesh_box(Vector3(0.22, 0.02, 0.12)), Color(look["hat"]), Vector3(0, 1.8, 0.15))
+	if look.has("hard"):
+		add.call(_mesh_sphere(0.18, true), Color(look["hard"]), Vector3(0, 1.75, 0))
+	if look.has("hair"):
+		add.call(_mesh_sphere(0.17, true), Color(look["hair"]), Vector3(0, 1.72, -0.02))
+	match look.get("prop", ""):
+		"bag": add.call(_mesh_box(Vector3(0.32, 0.26, 0.1)), Color("#6b4a2a"), Vector3(0.32, 0.98, 0.04))
+		"hammer":
+			add.call(_mesh_box(Vector3(0.04, 0.36, 0.04)), Color("#8c6235"), Vector3(0.3, 0.92, 0.12))
+			add.call(_mesh_box(Vector3(0.15, 0.05, 0.05)), Color("#888888"), Vector3(0.3, 1.1, 0.12))
+		"clipboard": add.call(_mesh_box(Vector3(0.24, 0.32, 0.02)), Color("#a77a45"), Vector3(0, 1.15, 0.24))
+		"camera": add.call(_mesh_box(Vector3(0.2, 0.14, 0.12)), Color("#1b1b1b"), Vector3(0.16, 1.42, 0.2))
+	g.set_meta("head", head)
+	return g
+
+
 ## Oben werden die Klumpen einzeln aufgeklopft: erst Klopfen und Spannung, dann der Inhalt.
 func _queue_reveal(items: Array) -> void:
 	reveal_queue.append_array(items)
@@ -636,6 +835,13 @@ func _faint() -> void:
 
 
 func _on_use() -> void:
+	if dialog.active:
+		dialog.advance()
+		return
+	var npc := _near_npc()
+	if npc != "":
+		dialog.start(Game.pending_for(npc))
+		return
 	if player.state == "surface" and Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6:
 		player.input_enabled = false
 		bench_ui.open()
@@ -646,6 +852,8 @@ func _on_use() -> void:
 
 
 func _prompt(zone: String) -> Array:
+	if dialog.active:
+		return ["", false]
 	match player.state:
 		"bottom":
 			if Game.load_kg >= Game.cap_kg() - 0.000001:
@@ -662,6 +870,11 @@ func _prompt(zone: String) -> Array:
 		"climb":
 			return ["Klettert %s …   F  umkehren" % ("hoch" if player.climb_dir > 0 else "runter"), false]
 		_:
+			if dialog.active:
+				return ["", false]
+			var npc := _near_npc()
+			if npc != "":
+				return ["E  Mit %s reden" % Game.NPCS[npc]["short"], false]
 			if Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6:
 				return ["E  Werkbank öffnen", false]
 			return ["F  Sofort wieder runter in Gang %d" % (Game.trips + 1), true]

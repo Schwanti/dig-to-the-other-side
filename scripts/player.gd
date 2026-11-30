@@ -17,6 +17,7 @@ var yaw := 0.0
 var pitch := -1.0
 var shake := 0.0
 var input_enabled := true
+var climb_locked := false   # während eines Gesprächs
 var obstacles: Array = []   # [Mitte, Radius] von Dingen im Garten, durch die man nicht läuft
 
 var cam: Camera3D
@@ -68,7 +69,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		dig_pressed.emit()
 	elif event.is_action_pressed("climb"):
-		toggle_climb()
+		if not climb_locked:
+			toggle_climb()
 	elif event.is_action_pressed("use"):
 		use_pressed.emit()
 	elif event.is_action_pressed("ui_cancel"):

@@ -8,6 +8,7 @@ signal arrived_surface
 signal arrived_bottom
 signal descend_started
 
+const Look := preload("res://scripts/look.gd")
 const LOOK_SPEED := 0.0022
 const RUNG_STEP := 0.33
 
@@ -24,6 +25,11 @@ var cam: Camera3D
 var lamp: SpotLight3D
 var near_light: OmniLight3D
 var tool: Node3D
+var tools: Array[Node3D] = []
+var tool_tier := -1
+var bucket: Node3D
+var bucket_fill: MeshInstance3D
+var bucket_heap: MeshInstance3D
 var _swing := 1.0
 var _rung_acc := 0.0
 
@@ -52,6 +58,11 @@ func _ready() -> void:
 	tool = _make_tool()
 	tool.position = Vector3(0.34, -0.36, -0.62)
 	cam.add_child(tool)
+	set_tool(Game.lv["tool"])
+
+	bucket = _make_bucket()
+	bucket.position = Vector3(-0.42, -0.5, -0.62)
+	cam.add_child(bucket)
 
 	position = Vector3(0, 0, 0.4)
 
@@ -105,6 +116,7 @@ func _process(delta: float) -> void:
 	var s := sin(_swing * PI)
 	tool.rotation = Vector3(-s * 0.9, 0.0, s * 0.15)
 	tool.visible = state != "climb"
+	bucket.visible = state == "bottom"
 
 
 func _keep_inside() -> void:
@@ -184,31 +196,87 @@ func do_swing() -> void:
 	_swing = 0.0
 
 
-## Ein einfaches Werkzeug in der Hand. Wird später gegen echte Modelle getauscht.
+## Werkzeug in der Hand: Kenney-Modelle, der Presslufthammer aus Grundformen.
 func _make_tool() -> Node3D:
 	var g := Node3D.new()
-	var handle_mat := StandardMaterial3D.new()
-	handle_mat.albedo_color = Color("#a0763f")
-	var blade_mat := StandardMaterial3D.new()
-	blade_mat.albedo_color = Color("#9aa0a6")
-	blade_mat.metallic = 0.8
-	blade_mat.roughness = 0.35
-	var handle := MeshInstance3D.new()
-	var hm := CylinderMesh.new()
-	hm.top_radius = 0.02
-	hm.bottom_radius = 0.02
-	hm.height = 0.7
-	handle.mesh = hm
-	handle.material_override = handle_mat
-	handle.position = Vector3(0, 0.12, 0.05)
-	handle.rotation.x = 0.45
-	g.add_child(handle)
-	var blade := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(0.17, 0.006, 0.22)
-	blade.mesh = bm
-	blade.material_override = blade_mat
-	blade.position = Vector3(0, -0.2, -0.13)
-	blade.rotation.x = 0.45
-	g.add_child(blade)
+	for i in 4:
+		var holder := Node3D.new()
+		holder.visible = false
+		g.add_child(holder)
+		tools.append(holder)
+	_add_tool_model(0, "survival/tool-shovel", 2.4, 0.0)
+	_add_tool_model(1, "survival/tool-shovel-upgraded", 3.0, 0.0)
+	_add_tool_model(2, "survival/tool-pickaxe-upgraded", 3.0, PI / 2.0)
+	# Presslufthammer
+	var jack := tools[3]
+	for part in [
+		[Vector3(0.12, 0.34, 0.12), Color("#e0a21c"), Vector3(0, 0.0, -0.1)],
+		[Vector3(0.36, 0.05, 0.05), Color("#2b2b2b"), Vector3(0, 0.2, -0.1)],
+		[Vector3(0.05, 0.12, 0.05), Color("#2b2b2b"), Vector3(0.16, 0.14, -0.1)],
+		[Vector3(0.05, 0.12, 0.05), Color("#2b2b2b"), Vector3(-0.16, 0.14, -0.1)],
+		[Vector3(0.03, 0.22, 0.03), Color("#9aa0a6"), Vector3(0, -0.28, -0.1)],
+	]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = part[0]
+		mi.mesh = bm
+		mi.material_override = Look.flat(part[1], 0.5)
+		mi.position = part[2]
+		jack.add_child(mi)
+	jack.position = Vector3(-0.08, 0.05, -0.05)
+	jack.rotation.x = -0.35
 	return g
+
+
+func _add_tool_model(i: int, path: String, scale: float, turn: float) -> void:
+	var m := Look.model(path, scale)
+	# Stiel nach hinten oben, Blatt nach vorne unten
+	m.rotation = Vector3(0.55, turn, 0.0)
+	m.position = Vector3(-0.05, -0.32, -0.25)
+	tools[i].add_child(m)
+
+
+## Zeigt das Werkzeug der aktuellen Stufe.
+func set_tool(tier: int) -> void:
+	if tier == tool_tier:
+		return
+	tool_tier = tier
+	for i in tools.size():
+		tools[i].visible = i == tier
+
+
+## Eimer unten links im Bild, füllt sich sichtbar mit Erde.
+func _make_bucket() -> Node3D:
+	var g := Node3D.new()
+	g.add_child(Look.model("survival/bucket", 1.6))
+	bucket_fill = MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.1
+	cm.bottom_radius = 0.085
+	cm.height = 0.02
+	cm.radial_segments = 16
+	bucket_fill.mesh = cm
+	bucket_heap = MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.1
+	hm.height = 0.1
+	hm.is_hemisphere = true
+	hm.radial_segments = 12
+	hm.rings = 4
+	bucket_heap.mesh = hm
+	g.add_child(bucket_fill)
+	g.add_child(bucket_heap)
+	g.rotation = Vector3(0.35, 0.4, 0.0)
+	return g
+
+
+## ratio 0..1, color = Farbe der aktuellen Schicht
+func set_bucket(ratio: float, color: Color) -> void:
+	bucket_fill.visible = ratio > 0.01
+	bucket_fill.position.y = 0.03 + ratio * 0.24
+	var m := bucket_fill.material_override as StandardMaterial3D
+	if m == null or not m.albedo_color.is_equal_approx(color):
+		bucket_fill.material_override = Look.flat(color, 1.0)
+		bucket_heap.material_override = bucket_fill.material_override
+	bucket_heap.visible = ratio >= 0.999
+	bucket_heap.position.y = 0.27

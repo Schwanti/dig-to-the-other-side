@@ -1,0 +1,92 @@
+extends RefCounted
+## Hilfen für den Look: Modelle laden und umfärben, stilisierte Bodenmaterialien bauen.
+## Einbinden mit: const Look := preload("res://scripts/look.gd")
+##
+## Modelle: Kenney (kenney.nl), Texturen: Poly Haven (polyhaven.com), beide CC0.
+
+const SHADER := preload("res://shaders/stylized_ground.gdshader")
+const TEX := "res://assets/textures/"
+const MODELS := "res://assets/models/"
+
+## Farben für die Nature-Kit-Modelle: aus Türkis wird ein deutscher Garten
+const GARDEN_PALETTE := {
+	"grass": Color("#5f9a3c"),
+	"leafsGreen": Color("#4a8433"),
+	"leafsFall": Color("#e08a2e"),
+	"woodBark": Color("#6e4a2c"),
+	"woodInner": Color("#d9b98c"),
+	"dirt": Color("#7a5436"),
+	"dirtDark": Color("#5c3d27"),
+	"stone": Color("#9b9890"),
+}
+
+static var _avg_cache: Dictionary = {}
+
+
+## Lädt ein Modell, z. B. model("survival/tool-shovel", 3.0)
+static func model(path: String, scale := 1.0, palette: Dictionary = {}) -> Node3D:
+	var scene: PackedScene = load(MODELS + path + ".glb")
+	var n: Node3D = scene.instantiate()
+	n.scale = Vector3.ONE * scale
+	if not palette.is_empty():
+		tint(n, palette)
+	return n
+
+
+## Färbt alle Flächen um, deren Material einen Namen aus der Palette trägt.
+static func tint(root: Node, palette: Dictionary) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null or not palette.has(mat.resource_name):
+				continue
+			var copy := mat.duplicate() as StandardMaterial3D
+			copy.albedo_color = palette[mat.resource_name]
+			m.set_surface_override_material(i, copy)
+
+
+## Stilisiertes Bodenmaterial aus einem Poly-Haven-Texturpaar.
+static func ground(tex_id: String, dark: Color, base: Color, light: Color, scale := 0.5) -> ShaderMaterial:
+	var albedo: Texture2D = load(TEX + tex_id + "_diff_1k.jpg")
+	var nrm: Texture2D = load(TEX + tex_id + "_nor_gl_1k.jpg")
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	m.set_shader_parameter("albedo_tex", albedo)
+	m.set_shader_parameter("normal_tex", nrm)
+	m.set_shader_parameter("col_dark", dark)
+	m.set_shader_parameter("col_base", base)
+	m.set_shader_parameter("col_light", light)
+	m.set_shader_parameter("tex_scale", scale)
+	m.set_shader_parameter("lum_mid", _avg_lum(tex_id, albedo))
+	return m
+
+
+## Mittlere Helligkeit des Fotos, damit jede Textur gleich auf die Farbstufen verteilt wird.
+static func _avg_lum(id: String, tex: Texture2D) -> float:
+	if _avg_cache.has(id):
+		return _avg_cache[id]
+	var v := 0.4
+	var img := tex.get_image()
+	if img != null:
+		if img.is_compressed():
+			img.decompress()
+		img.resize(32, 32, Image.INTERPOLATE_LANCZOS)
+		var sum := 0.0
+		for y in 32:
+			for x in 32:
+				var c := img.get_pixel(x, y)
+				sum += c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+		v = sum / 1024.0
+	_avg_cache[id] = v
+	return v
+
+
+## Einfaches Material in einer Farbe, passend zum Low-Poly-Stil
+static func flat(color: Color, rough := 0.85) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	return m

@@ -40,6 +40,10 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/gauge.gd` | Tiefenleiste im HUD und Querschnitt-Tafel im Garten. |
 | `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
 | `scripts/menu.gd` | Startbildschirm und Pausenmenü. |
+| `scripts/look.gd` | Hilfen für den Look: Modelle laden und umfärben, stilisierte Bodenmaterialien. |
+| `shaders/stylized_ground.gdshader` | Macht aus Foto-Texturen gezeichnet wirkenden Boden mit echtem Relief. |
+| `assets/models/` | 3D-Modelle von Kenney (Nature Kit, Survival Kit, City Kit Suburban). |
+| `assets/textures/` | Boden- und Gesteinstexturen von Poly Haven (Farbe und Relief, 1K). |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
@@ -58,9 +62,18 @@ Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDAT
 
 **Paket 5 (fertig):** Meilensteine mit Meldungen, Tiefenleiste im HUD, Tiefen- und Wahrzeichen-Schilder an der Schachtwand, Querschnitt-Tafel im Garten, im Code erzeugte Töne, Startbildschirm und Pausenmenü mit „Neu anfangen“.
 
+**Paket 6 (fertig):** Neuer stilisierter Look mit Kenney-Modellen und Poly-Haven-Texturen, Aushubberg neben dem Garten, Erdbrocken mit Physik, sichtbarer Eimer in der Hand, Werkzeug je Stufe, Seilwinde über dem Loch, sobald Helfer da sind.
+
 **Offen für Kapitel 1:**
 - Sprachen (Deutsch und Englisch)
-- Echte Modelle und Aufnahmen statt Grundformen und erzeugter Töne
+- Echte Aufnahmen statt erzeugter Töne
 - Musik
 
 Danach Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
+
+## Fremde Inhalte
+
+Alle Modelle und Texturen stehen unter **CC0** (gemeinfrei, auch kommerziell nutzbar, ohne Namensnennung). Wir nennen die Quellen trotzdem gern:
+
+- Modelle: [Kenney](https://kenney.nl) – Nature Kit, Survival Kit, City Kit (Suburban). Die Lizenzdateien liegen in den Unterordnern von `assets/models/`.
+- Texturen: [Poly Haven](https://polyhaven.com) – sparse_grass, excavated_soil_wall, brown_mud_rocks_01, sandstone_cracks, dark_rock, dirt.

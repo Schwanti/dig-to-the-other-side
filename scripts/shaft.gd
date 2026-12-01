@@ -3,11 +3,12 @@ extends Node3D
 ## Die Wände werden nur in der Höhe skaliert. Weil die Texturen in Weltkoordinaten
 ## liegen (triplanar), verzerren sie dabei nicht und wandern nicht mit.
 
+const Look := preload("res://scripts/look.gd")
 const RUNG_STEP := 0.33
 const LADDER_TOP := 1.2
 
 var walls: Array[MeshInstance3D] = []
-var layer_mats: Array[StandardMaterial3D] = []
+var layer_mats: Array[Material] = []
 var floor_mesh: MeshInstance3D
 var rails: Array[MeshInstance3D] = []
 var rungs: MultiMeshInstance3D
@@ -52,45 +53,22 @@ func _ready() -> void:
 	_build_ladder()
 
 
-## Erzeugt ein Gesteinsmaterial aus Rauschen in den Farben der Schicht.
-func _rock_material(L: Dictionary, i: int) -> StandardMaterial3D:
-	var noise := FastNoiseLite.new()
-	noise.seed = 11 + i * 17
-	noise.frequency = 0.045
-	noise.fractal_octaves = 4
-	var grad := Gradient.new()
-	grad.set_color(0, (L["base"] as Color).darkened(0.3))
-	grad.set_color(1, L["spot"])
-	grad.add_point(0.55, L["base"])
-	var tex := NoiseTexture2D.new()
-	tex.width = 256
-	tex.height = 256
-	tex.seamless = true
-	tex.noise = noise
-	tex.color_ramp = grad
-	var nrm := NoiseTexture2D.new()
-	nrm.width = 256
-	nrm.height = 256
-	nrm.seamless = true
-	nrm.noise = noise
-	nrm.as_normal_map = true
-	nrm.bump_strength = 6.0
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = tex
-	mat.normal_enabled = true
-	mat.normal_texture = nrm
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.uv1_triplanar = true
-	mat.uv1_world_triplanar = true
-	mat.uv1_scale = Vector3(0.4, 0.4, 0.4)
-	return mat
+## Stilisiertes Gestein: Relief aus Poly-Haven-Fotos, Farben aus der Schicht-Palette.
+const LAYER_LOOK := [
+	["excavated_soil_wall", "#3a2417", "#5e3d26", "#86603e", 0.7],
+	["brown_mud_rocks_01", "#6e5034", "#9a7550", "#c9ab84", 0.5],
+	["sandstone_cracks", "#a8763f", "#d39d5c", "#f0cc92", 0.4],
+	["dark_rock", "#5f5c5c", "#8f8a86", "#d8d2ca", 0.45],
+]
+
+
+func _rock_material(_L: Dictionary, i: int) -> Material:
+	var k: Array = LAYER_LOOK[mini(i, LAYER_LOOK.size() - 1)]
+	return Look.ground(k[0], Color(k[1]), Color(k[2]), Color(k[3]), k[4])
 
 
 func _build_ladder() -> void:
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color("#7a5530")
-	wood.roughness = 0.9
+	var wood := Look.flat(Color("#9a6a3a"))
 	for z in [-0.28, 0.28]:
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.06, 1.0, 0.06)

@@ -409,6 +409,7 @@ func show_toast(text: String, kind: String = "") -> void:
 	p.size = Vector2(TOAST_W, 10)
 	p.rotation = randf_range(-0.02, 0.02)
 	p.position = Vector2(get_viewport().get_visible_rect().size.x + 40.0, 18.0)
+	_drop_expired()
 	toasts.append(p)
 	while toasts.size() > 4:
 		toasts.pop_front().queue_free()
@@ -416,8 +417,14 @@ func show_toast(text: String, kind: String = "") -> void:
 	get_tree().create_timer(6.5 if kind in ["big", "bon"] else 4.8).timeout.connect(p.queue_free)
 
 
-func _layout_toasts(vp: Vector2) -> void:
+## Abgelaufene Zettel löscht ihr eigener Timer. Bevor jemand die Liste anfasst, müssen sie
+## raus: Der Zugriff auf einen gelöschten Zettel gibt einen Fehler und kann das Spiel abstürzen lassen.
+func _drop_expired() -> void:
 	toasts = toasts.filter(func(p): return is_instance_valid(p) and not p.is_queued_for_deletion())
+
+
+func _layout_toasts(vp: Vector2) -> void:
+	_drop_expired()
 	var y := 18.0
 	var k := 1.0 - exp(-get_process_delta_time() * 12.0)
 	for p in toasts:

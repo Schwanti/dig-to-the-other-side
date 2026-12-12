@@ -273,12 +273,12 @@ func npc_visible(npc: String) -> bool:
 func side_lines() -> Array:
 	var out: Array = []
 	if flag("ringQuest") and not flag("ringGiven"):
-		out.append("★ Ring zu Herrn Krüger bringen" if flag("ringFound") else "★ Krügers Ehering finden (ab 10 m)")
+		out.append(tr("★ Ring zu Herrn Krüger bringen") if flag("ringFound") else tr("★ Krügers Ehering finden (ab 10 m)"))
 	if flag("geoQuest") and not flag("geoDone"):
-		out.append("★ Dr. Weber den Ammoniten zeigen" if book.has("ammonit") else "★ Einen Ammoniten für Dr. Weber finden")
+		out.append(tr("★ Dr. Weber den Ammoniten zeigen") if book.has("ammonit") else tr("★ Einen Ammoniten für Dr. Weber finden"))
 	for npc in ["kruger", "post", "geo", "amt", "press"]:
 		if not pending_for(npc).is_empty():
-			out.append("★ Jemand im Garten will mit dir reden (!)")
+			out.append(tr("★ Jemand im Garten will mit dir reden (!)"))
 			break
 	return out
 
@@ -406,7 +406,7 @@ func buy(k: String) -> bool:
 	lv[k] += 1
 	if k == "lamp":
 		batt = lamp_max()
-	toast.emit("%s gekauft!" % n["name"], "big")
+	toast.emit(tr("%s gekauft!") % tr(n["name"]), "big")
 	Sfx.play("buy")
 	save_game()
 	return true
@@ -440,16 +440,16 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	var deep := depth_bonus(under_t)
 	if deep > 1.0:
 		m *= deep
-		mults.append("Tiefenbonus " + fmt_x(deep))
+		mults.append(tr("Tiefenbonus") + " " + fmt_x(deep))
 	if streak > 0:
 		m *= streak_mult()
-		mults.append("Serie " + fmt_x(streak_mult()))
+		mults.append(tr("Serie") + " " + fmt_x(streak_mult()))
 	if knapp:
 		m *= 1.5
-		mults.append("Knapp ×1,5")
+		mults.append(tr("Knapp ×1,5"))
 	if flag("famous"):
 		m *= 1.15
-		mults.append("Leserspenden +15 %")
+		mults.append(tr("Leserspenden +15 %"))
 	var total := roundf(load_val * m)
 	eur += total
 	total_eur += total
@@ -458,13 +458,13 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	sold_kg += load_kg
 	best_load = maxf(best_load, load_kg)
 	var extra := "" if mults.is_empty() else "  (" + " · ".join(mults) + ")"
-	toast.emit("Gang %d: %s kg Aushub = %s%s" % [trips, fmt_num(load_kg, 1), fmt_eur(total), extra], "money")
+	toast.emit(tr("Gang %d: %s kg Aushub = %s%s") % [trips, fmt_num(load_kg, 1), fmt_eur(total), extra], "money")
 	Sfx.play("coins")
 	if knapp:
 		toast.emit("KNAPP GESCHAFFT! Der ganze Gang zählt ×1,5.", "gold")
 	if total > best_trip:
 		if trips > 1:
-			toast.emit("Neuer Rekord-Gang: %s!" % fmt_eur(total), "money")
+			toast.emit(tr("Neuer Rekord-Gang: %s!") % fmt_eur(total), "money")
 		best_trip = total
 	load_kg = 0.0
 	load_val = 0.0
@@ -486,7 +486,7 @@ func buy_helper(h: Dictionary) -> bool:
 	eur -= c
 	n[h["id"]] += 1
 	if n[h["id"]] == 1:
-		toast.emit("%s packt mit an!" % h["name"], "big")
+		toast.emit(tr("%s packt mit an!") % tr(h["name"]), "big")
 	Sfx.play("buy")
 	save_game()
 	return true
@@ -496,7 +496,7 @@ func buy_extra(e: Dictionary) -> bool:
 		return false
 	eur -= float(e["cost"])
 	ex[e["id"]] = true
-	toast.emit("%s gekauft!" % e["name"], "big")
+	toast.emit(tr("%s gekauft!") % tr(e["name"]), "big")
 	Sfx.play("buy")
 	save_game()
 	return true
@@ -518,13 +518,13 @@ func check_quests() -> void:
 			q_done[q["id"]] = true
 			eur += float(q["r"])
 			total_eur += float(q["r"])
-			toast.emit("Auftrag erledigt: %s  ·  +%s" % [q["t"], fmt_eur(q["r"])], "big")
+			toast.emit(tr("Auftrag erledigt: %s  ·  +%s") % [tr(q["t"]), fmt_eur(q["r"])], "big")
 			Sfx.play("quest")
 
 func quest_lines() -> Array:
 	var out: Array = side_lines()
 	for i in open_quests():
-		out.append("%s  (+%d €)" % [QUESTS[i]["t"], QUESTS[i]["r"]])
+		out.append("%s  (+%s)" % [tr(QUESTS[i]["t"]), fmt_eur(QUESTS[i]["r"])])
 	return out
 
 func find_by_id(id: String) -> Dictionary:
@@ -559,7 +559,7 @@ func new_sonar() -> void:
 	var reach := cap_kg() / KG_PER_M
 	var d := depth + minf(reach * 0.85, 1.2 + randf() * maxf(1.0, reach * 0.7))
 	sonar = {"d": d, "k": k["id"]}
-	toast.emit("Echolot: %s %s unter der Sohle!" % [k["name"], fmt_len(d - depth)], "big")
+	toast.emit(tr("Echolot: %s %s unter der Sohle!") % [tr(k["name"]), fmt_len(d - depth)], "big")
 	Sfx.play("sonar")
 
 func sonar_kind() -> Dictionary:
@@ -674,10 +674,11 @@ func reset_game() -> void:
 	save_game()
 
 
-# ---------- Formatierung (deutsch) ----------
+# ---------- Formatierung (1.234,5 und 10 € oder 1,234.5 und €10) ----------
 func fmt_num(v: float, decimals: int = 0) -> String:
 	var s := ("%." + str(decimals) + "f") % v
 	var parts := s.split(".")
+	var en := Lang.is_en()
 	var int_part: String = parts[0]
 	var neg := int_part.begins_with("-")
 	if neg:
@@ -688,15 +689,16 @@ func fmt_num(v: float, decimals: int = 0) -> String:
 		out = int_part[i] + out
 		count += 1
 		if count % 3 == 0 and i > 0:
-			out = "." + out
+			out = ("," if en else ".") + out
 	if neg:
 		out = "-" + out
 	if parts.size() > 1:
-		out += "," + parts[1]
+		out += ("." if en else ",") + parts[1]
 	return out
 
 func fmt_eur(v: float) -> String:
-	return fmt_num(floorf(v)) + " €"
+	var s := fmt_num(floorf(v))
+	return "€" + s if Lang.is_en() else s + " €"
 
 func fmt_len(m: float) -> String:
 	if m < 1.0:

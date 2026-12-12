@@ -20,6 +20,7 @@ const SIGN_ANGLE := 0.5
 const LANDMARK_ANGLE := -0.9
 var mark_idx := 0
 var landmark_idx := 0
+var landmark_labels: Array = []   # [Label3D, Meilenstein], für den Sprachwechsel
 
 
 func _ready() -> void:
@@ -134,13 +135,24 @@ func _update_signs(d: float) -> void:
 		var m: Dictionary = landmarks[landmark_idx]
 		landmark_idx += 1
 		var l := Label3D.new()
-		l.text = "-%s m\n%s" % [Game.fmt_num(float(m["d"])), str(m["name"]).to_upper()]
+		l.text = _landmark_text(m)
+		landmark_labels.append([l, m])
 		l.font_size = 56
 		l.pixel_size = 0.005
 		l.modulate = Color("#7fd0ff")
 		l.outline_size = 10
 		l.outline_modulate = Color("#0c2233")
 		_place_on_wall(l, LANDMARK_ANGLE, -float(m["d"]) + 1.6, 0.04)
+
+
+func _landmark_text(m: Dictionary) -> String:
+	return "-%s m\n%s" % [Game.fmt_num(float(m["d"])), tr(m["name"]).to_upper()]
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		for e in landmark_labels:
+			e[0].text = _landmark_text(e[1])
 
 
 ## Setzt ein Objekt an die Schachtwand, Vorderseite zur Mitte.

@@ -24,7 +24,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | E | Werkbank öffnen, mit Figuren reden, im Gespräch weiter |
 | 1 / 2 | Antwort im Gespräch wählen |
 | M | Ton an oder aus |
-| Esc | Pausenmenü (dort auch „Neu anfangen“) |
+| Esc | Pausenmenü (dort auch Sprache und „Neu anfangen“) |
 
 ## Aufbau
 
@@ -40,6 +40,8 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/gauge.gd` | Tiefenleiste im HUD und Querschnitt-Tafel im Garten. |
 | `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
 | `scripts/menu.gd` | Startbildschirm und Pausenmenü. |
+| `scripts/lang.gd` | Sprachwahl, merkt sich die Sprache. Als Autoload `Lang` erreichbar. |
+| `scripts/lang_en.gd` | Alle englischen Texte, mit dem deutschen Text als Schlüssel. |
 | `scripts/look.gd` | Hilfen für den Look: Modelle laden und umfärben, stilisierte Bodenmaterialien. |
 | `shaders/stylized_ground.gdshader` | Macht aus Foto-Texturen gezeichnet wirkenden Boden mit echtem Relief. |
 | `assets/models/` | 3D-Modelle von Kenney (Nature Kit, Survival Kit, City Kit Suburban). |
@@ -47,6 +49,17 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
+
+Die Sprache liegt getrennt davon in `user://einstellungen.cfg`.
+
+## Texte und Sprachen
+
+Deutsche Texte stehen direkt im Code und sind zugleich der Schlüssel für die Übersetzung. Für einen neuen Text:
+
+1. Den deutschen Text im Code schreiben. Mit Platzhaltern immer `tr("Noch %s km") % wert`, feste Texte in Labels und Buttons übersetzt Godot selbst.
+2. Denselben Text in `scripts/lang_en.gd` mit der englischen Fassung eintragen.
+
+Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ändern, sonst erscheint er im englischen Spiel auf Deutsch.
 
 ## Stand
 
@@ -64,8 +77,9 @@ Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDAT
 
 **Paket 6 (fertig):** Neuer stilisierter Look mit Kenney-Modellen und Poly-Haven-Texturen, Aushubberg neben dem Garten, Erdbrocken mit Physik, sichtbarer Eimer in der Hand, Werkzeug je Stufe, Seilwinde über dem Loch, sobald Helfer da sind.
 
+**Paket 7 (fertig):** Deutsch und Englisch, umschaltbar im Startbildschirm und Pausenmenü. Beim ersten Start entscheidet die Systemsprache. Zahlen und Beträge passen sich der Sprache an.
+
 **Offen für Kapitel 1:**
-- Sprachen (Deutsch und Englisch)
 - Echte Aufnahmen statt erzeugter Töne
 - Musik
 

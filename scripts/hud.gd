@@ -210,12 +210,12 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	layer_l.text = L["name"]
 	money_l.text = Game.fmt_eur(Game.eur)
 	var cap := Game.cap_kg()
-	load_l.text = "Eimer  %s / %s kg" % [Game.fmt_num(Game.load_kg, 1), Game.fmt_num(cap)]
+	load_l.text = tr("Eimer  %s / %s kg") % [Game.fmt_num(Game.load_kg, 1), Game.fmt_num(cap)]
 	load_bar.value = clampf(Game.load_kg / cap, 0.0, 1.0)
 	var load_fill: StyleBoxFlat = load_bar.get_meta("fill")
 	load_fill.bg_color = C_CAUTION if Game.load_kg >= cap - 0.000001 else C_ACCENT
 	# Lampe: bewusst keine Sekunden, nur eine Einschätzung des Rückwegs
-	lamp_l.text = "Lampe  " + ("voll" if zone == "bereit" else "Rückweg " + zone)
+	lamp_l.text = tr("Lampe  voll") if zone == "bereit" else tr("Lampe  Rückweg %s") % tr(zone)
 	lamp_bar.value = clampf(Game.batt / Game.lamp_max(), 0.0, 1.0)
 	var lamp_color := C_GOOD
 	if zone == "knapp":
@@ -226,7 +226,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	lamp_fill.bg_color = lamp_color
 	lamp_l.add_theme_color_override("font_color", lamp_color if zone != "bereit" else C_MUTED)
 	var pct := Game.depth / Game.EARTH_PATH * 100.0
-	journey_l.text = "Bis zum Südpazifik: %s %%" % Game.fmt_num(pct, 6 if pct < 0.001 else 4)
+	journey_l.text = tr("Bis zum Südpazifik: %s %%") % Game.fmt_num(pct, 6 if pct < 0.001 else 4)
 
 	var vp := get_viewport().get_visible_rect().size
 	prompt_l.text = prompt
@@ -242,7 +242,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	boost_l.text = extra.get("boosts", "")
 	boost_l.visible = boost_l.text != ""
 	var nm := Game.next_milestone()
-	next_l.text = "" if nm.is_empty() else "Nächstes Ziel: %s · noch %s" % [nm["name"], Game.fmt_len(float(nm["d"]) - Game.depth)]
+	next_l.text = "" if nm.is_empty() else tr("Nächstes Ziel: %s · noch %s") % [tr(nm["name"]), Game.fmt_len(float(nm["d"]) - Game.depth)]
 	next_l.visible = not nm.is_empty()
 	# Tiefenleiste: Höhe passt sich dem Fenster an
 	gauge.custom_minimum_size = Vector2(150, maxf(160.0, vp.y * 0.45))
@@ -254,7 +254,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	sonar_l.text = extra.get("sonar", "")
 	sonar_l.visible = sonar_l.text != ""
 	var rate: float = extra.get("helpers", 0.0)
-	helper_l.text = "Helfer graben %s/s" % Game.fmt_len(rate)
+	helper_l.text = tr("Helfer graben %s/s") % Game.fmt_len(rate)
 	helper_l.visible = rate > 0.0
 	var ql: Array = extra.get("quests", [])
 	var qtext := ""
@@ -266,7 +266,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	quest_panel.visible = not ql.is_empty()
 	quest_panel.position = Vector2(16, main_panel.position.y + main_panel.size.y + 8)
 	var bag_n: int = extra.get("bag", 0)
-	bag_l.text = "Rucksack: %d Klumpen" % bag_n
+	bag_l.text = tr("Rucksack: %d Klumpen") % bag_n
 	bag_l.visible = bag_n > 0
 	# Fadenkreuz wird zum goldenen Ring, wenn ein Klumpen anvisiert ist
 	if extra.get("aim_find", false):
@@ -285,7 +285,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	takt_l.visible = show_takt
 	takt_bar.visible = show_takt
 	if show_takt:
-		takt_l.text = "TAKT ×" + Game.fmt_num(cm, 1)
+		takt_l.text = tr("TAKT") + " ×" + Game.fmt_num(cm, 1)
 		takt_l.add_theme_color_override("font_color", Color("#ffcf3f") if cm >= 2.5 else C_ACCENT)
 		takt_l.reset_size()
 		takt_l.position = Vector2((vp.x - takt_l.size.x) / 2.0, vp.y / 2.0 + 18.0)
@@ -297,7 +297,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 func show_reveal_start(rarity: Dictionary, left: int) -> void:
 	reveal_panel.visible = true
 	reveal_sb.border_color = rarity["color"]
-	reveal_k.text = "KLUMPEN AUFKLOPFEN  ·  %d ÜBRIG" % left
+	reveal_k.text = tr("KLUMPEN AUFKLOPFEN  ·  %d ÜBRIG") % left
 	reveal_n.text = "? ? ?"
 	reveal_n.add_theme_color_override("font_color", rarity["color"])
 	reveal_v.text = rarity["name"]
@@ -312,7 +312,7 @@ func show_reveal_start(rarity: Dictionary, left: int) -> void:
 func show_reveal_result(res: Dictionary, rarity: Dictionary) -> void:
 	var F: Dictionary = res["F"]
 	reveal_n.text = F["name"]
-	reveal_v.text = "%s  ·  +%s%s" % [rarity["name"], Game.fmt_eur(res["val"]), "  ·  NEU im Sammelbuch, Wert ×2" if res["first"] else ""]
+	reveal_v.text = "%s  ·  +%s%s" % [tr(rarity["name"]), Game.fmt_eur(res["val"]), tr("  ·  NEU im Sammelbuch, Wert ×2") if res["first"] else ""]
 	reveal_n.pivot_offset = reveal_n.size / 2.0
 	reveal_n.scale = Vector2(1.3, 1.3)
 	create_tween().tween_property(reveal_n, "scale", Vector2.ONE, 0.3)
@@ -392,4 +392,3 @@ func show_toast(text: String, kind: String = "") -> void:
 		old.queue_free()
 	# Direkt mit dem Hinweis verbinden: Wird er vorher gelöscht, löst Godot die Verbindung selbst
 	get_tree().create_timer(6.0 if kind == "big" else 4.5).timeout.connect(p.queue_free)
-

@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 
 [autoload]
 
+Lang="*res://scripts/lang.gd"
 Sfx="*res://scripts/sfx.gd"
 Game="*res://scripts/game_state.gd"
 
@@ -29,6 +30,10 @@ Game="*res://scripts/game_state.gd"
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+
+[internationalization]
+
+locale/fallback="de"
 
 [rendering]
 

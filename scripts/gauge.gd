@@ -23,7 +23,7 @@ func _draw() -> void:
 	var h := size.y
 	if big:
 		draw_rect(Rect2(Vector2.ZERO, size), Color("#1c1612"))
-		draw_string(font, Vector2(24, 50), "DEIN LOCH", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("#f2e7d9"))
+		draw_string(font, Vector2(24, 50), tr("DEIN LOCH"), HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("#f2e7d9"))
 		draw_string(font, Vector2(24, 92), Game.fmt_depth(Game.depth), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color("#ff8a3d"))
 	_top = 120.0 if big else 6.0
 	_bot = h - (20.0 if big else 6.0)
@@ -56,7 +56,7 @@ func _draw() -> void:
 		var col := Color("#ff8a3d") if is_next else (Color("#a8d672") if reached else Color(0.95, 0.9, 0.85, 0.4))
 		draw_rect(Rect2(cx + cw, y - 0.75 * s, 5 * s, 1.5 * s), col)
 		if labels and (is_next or (y - last_y > 13 * s and absf(y - yd) > 12 * s)):
-			draw_string(font, Vector2(cx + cw + 8 * s, y + 4 * s), str(m["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+			draw_string(font, Vector2(cx + cw + 8 * s, y + 4 * s), tr(m["name"]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 			last_y = y
 
 	# Echolot-Ziel als blaue Raute
@@ -91,9 +91,9 @@ func _draw_earth(font: Font, w: float) -> void:
 	draw_circle(c + Vector2(0, -r), 5.0, Color("#ff5d4f"))
 	var pct := Game.depth / Game.EARTH_PATH * 100.0
 	var right := w - 16.0
-	_text_right(font, "Die ganze Erde", right, 330, 17, Color("#a99686"))
-	_text_right(font, Game.fmt_num(pct, 6 if pct < 0.001 else 4) + " % geschafft", right, 355, 18, Color("#7fd0ff"))
-	_text_right(font, "Noch " + Game.fmt_num((Game.EARTH_PATH - Game.depth) / 1000.0) + " km", right, 530, 15, Color("#a99686"))
+	_text_right(font, tr("Die ganze Erde"), right, 330, 17, Color("#a99686"))
+	_text_right(font, tr("%s %% geschafft") % Game.fmt_num(pct, 6 if pct < 0.001 else 4), right, 355, 18, Color("#7fd0ff"))
+	_text_right(font, tr("Noch %s km") % Game.fmt_num((Game.EARTH_PATH - Game.depth) / 1000.0), right, 530, 15, Color("#a99686"))
 
 
 func _text_right(font: Font, t: String, right: float, y: float, fs: int, col: Color) -> void:

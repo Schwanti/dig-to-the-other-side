@@ -80,7 +80,7 @@ func _rebuild() -> void:
 		list.remove_child(c)
 		c.queue_free()
 	_rebuild_book()
-	money_l.text = "Kasse: " + Game.fmt_eur(Game.eur)
+	money_l.text = tr("Kasse:") + " " + Game.fmt_eur(Game.eur)
 	for k in Game.TRACKS.keys():
 		var T: Dictionary = Game.TRACKS[k]
 		var cur: Dictionary = T["tiers"][Game.lv[k]]
@@ -89,11 +89,11 @@ func _rebuild() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.custom_minimum_size = Vector2(0, 52)
 		if n.is_empty():
-			b.text = "%s: %s  ·  höchste Stufe" % [T["label"], cur["name"]]
+			b.text = tr("%s: %s  ·  höchste Stufe") % [tr(T["label"]), tr(cur["name"])]
 			b.disabled = true
 		else:
-			var effect := (T["unit"] as String) % Game.fmt_num(float(n["v"]), 1)
-			b.text = "%s: %s  →  %s\n%s  ·  %s" % [T["label"], cur["name"], n["name"], effect, Game.fmt_eur(float(n["cost"]))]
+			var effect := tr(T["unit"]) % Game.fmt_num(float(n["v"]), 1)
+			b.text = "%s: %s  →  %s\n%s  ·  %s" % [tr(T["label"]), tr(cur["name"]), tr(n["name"]), effect, Game.fmt_eur(float(n["cost"]))]
 			b.disabled = Game.eur < float(n["cost"])
 			b.pressed.connect(_buy.bind(k))
 		list.add_child(b)
@@ -103,7 +103,7 @@ func _rebuild() -> void:
 		var hb := Button.new()
 		hb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		hb.custom_minimum_size = Vector2(0, 52)
-		hb.text = "Helfer: %s  ×%d\n%s  ·  %s" % [h["name"], Game.n[h["id"]], h["desc"], Game.fmt_eur(cost)]
+		hb.text = tr("Helfer: %s") % tr(h["name"]) + "  ×%d\n%s  ·  %s" % [Game.n[h["id"]], tr(h["desc"]), Game.fmt_eur(cost)]
 		hb.disabled = Game.eur < cost
 		hb.pressed.connect(_buy_helper.bind(h))
 		list.add_child(hb)
@@ -113,7 +113,7 @@ func _rebuild() -> void:
 		var eb := Button.new()
 		eb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		eb.custom_minimum_size = Vector2(0, 52)
-		eb.text = "Extra: %s\n%s  ·  %s" % [e["name"], e["desc"], Game.fmt_eur(float(e["cost"]))]
+		eb.text = tr("Extra: %s") % tr(e["name"]) + "\n%s  ·  %s" % [tr(e["desc"]), Game.fmt_eur(float(e["cost"]))]
 		eb.disabled = Game.eur < float(e["cost"])
 		eb.pressed.connect(_buy_extra.bind(e))
 		list.add_child(eb)
@@ -124,7 +124,7 @@ func _rebuild_book() -> void:
 	for c in book_grid.get_children():
 		book_grid.remove_child(c)
 		c.queue_free()
-	book_title.text = "SAMMELBUCH  %d / %d" % [Game.book.size(), Game.FINDS.size()]
+	book_title.text = tr("SAMMELBUCH  %d / %d") % [Game.book.size(), Game.FINDS.size()]
 	for F in Game.FINDS:
 		var rarity: Dictionary = Game.RARITY[F["r"]]
 		var cell := PanelContainer.new()
@@ -142,7 +142,7 @@ func _rebuild_book() -> void:
 		l.add_theme_font_size_override("font_size", 12)
 		if Game.book.has(F["id"]):
 			sb.border_color = rarity["color"]
-			l.text = "%s\n× %d" % [F["name"], Game.book[F["id"]]]
+			l.text = "%s\n× %d" % [tr(F["name"]), Game.book[F["id"]]]
 			l.add_theme_color_override("font_color", rarity["color"])
 		else:
 			sb.border_color = Color("#3d2f25")

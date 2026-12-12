@@ -5,6 +5,8 @@ var title_l: Label
 var text_l: Label
 var go_b: Button
 var reset_box: HBoxContainer
+var start_screen := false   # Startbildschirm oder Pause
+var has_save := false
 
 
 func _ready() -> void:
@@ -71,32 +73,53 @@ func _ready() -> void:
 	go_b.pressed.connect(close)
 	v.add_child(go_b)
 
+	var lang_b := Button.new()
+	lang_b.text = "Sprache / Language: Deutsch"
+	lang_b.custom_minimum_size = Vector2(0, 38)
+	lang_b.pressed.connect(_toggle_lang)
+	v.add_child(lang_b)
+
 	reset_box = HBoxContainer.new()
 	reset_box.add_theme_constant_override("separation", 10)
 	v.add_child(reset_box)
 	_reset_idle()
 
 
-func open_start(has_save: bool) -> void:
+func open_start(save_found: bool) -> void:
+	start_screen = true
+	has_save = save_found
+	_show()
+
+
+func open_pause() -> void:
+	start_screen = false
+	_show()
+
+
+func _update_text() -> void:
+	if not start_screen:
+		title_l.text = "Pause"
+		text_l.text = "Der Spielstand wird automatisch gespeichert."
+		go_b.text = "WEITER"
+		return
 	title_l.text = "Ab durch die Mitte"
 	if has_save:
-		text_l.text = "Spielstand gefunden: %s tief, %s in der Kasse, %d von %d Seiten im Sammelbuch." % [
+		text_l.text = tr("Spielstand gefunden: %s tief, %s in der Kasse, %d von %d Seiten im Sammelbuch.") % [
 			Game.fmt_depth(Game.depth), Game.fmt_eur(Game.eur), Game.book.size(), Game.FINDS.size()]
 		go_b.text = "WEITERGRABEN"
 	else:
 		text_l.text = "Hinter dem Haus fängst du mit einer Kinderschaufel an. Ziel ist der Südpazifik, 12.738 km quer durch die Erde. Grab, bis der Eimer voll ist, kletter hoch, bevor die Lampe ausgeht, und rüste an der Werkbank auf."
 		go_b.text = "LOSGRABEN"
-	_show()
 
 
-func open_pause() -> void:
-	title_l.text = "Pause"
-	text_l.text = "Der Spielstand wird automatisch gespeichert."
-	go_b.text = "WEITER"
-	_show()
+## Feste Texte übersetzt Godot selbst, nur der Text mit Werten muss neu gesetzt werden.
+func _toggle_lang() -> void:
+	Lang.toggle()
+	_update_text()
 
 
 func _show() -> void:
+	_update_text()
 	visible = true
 	get_tree().paused = true
 	Game.capture_mouse(false)

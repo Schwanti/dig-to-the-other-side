@@ -54,6 +54,11 @@ func _ready() -> void:
 	visible = false
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and active:
+		_render()
+
+
 func start(e: Dictionary) -> void:
 	enc_data = e
 	lines = Game.enc_lines(e["id"])
@@ -122,7 +127,7 @@ func _render() -> void:
 		var choices: Array = enc_data["choices"]
 		for i in choices.size():
 			var b := Button.new()
-			b.text = "%d   %s" % [i + 1, choices[i]]
+			b.text = "%d   %s" % [i + 1, tr(choices[i])]
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.custom_minimum_size = Vector2(0, 38)
 			b.pressed.connect(choose.bind(i))

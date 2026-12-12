@@ -174,14 +174,14 @@ func _process(delta: float) -> void:
 	var p := _prompt(zone)
 	var boosts := PackedStringArray()
 	if Game.depth_bonus(under_t) > 1.0:
-		boosts.append("Tiefenbonus " + Game.fmt_x(Game.depth_bonus(under_t)))
+		boosts.append(tr("Tiefenbonus") + " " + Game.fmt_x(Game.depth_bonus(under_t)))
 	if Game.streak > 0:
-		boosts.append("Serie %d %s" % [Game.streak, Game.fmt_x(Game.streak_mult())])
+		boosts.append(tr("Serie %d %s") % [Game.streak, Game.fmt_x(Game.streak_mult())])
 	if not Game.mod.is_empty():
-		boosts.append(Game.mod["name"])
+		boosts.append(tr(Game.mod["name"]))
 	var sonar_text := ""
 	if not Game.sonar.is_empty():
-		sonar_text = "Echolot: %s · noch %s" % [Game.sonar_kind()["name"], Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
+		sonar_text = tr("Echolot: %s · noch %s") % [tr(Game.sonar_kind()["name"]), Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
 	hud.refresh(zone, p[0], p[1], {
 		"combo": combo, "combo_mult": _combo_mult(), "boosts": " · ".join(boosts),
 		"sonar": sonar_text, "aim_find": _aimed_find() >= 0, "bag": Game.bag.size(),
@@ -268,7 +268,7 @@ func _on_dig() -> void:
 	elif gold:
 		Sfx.play("gold", randf_range(0.9, 1.3), -6.0)
 	if crit:
-		hud.show_gain("GLÜCKSTREFFER +" + Game.fmt_len(r["m"]), Color.WHITE)
+		hud.show_gain(tr("GLÜCKSTREFFER") + " +" + Game.fmt_len(r["m"]), Color.WHITE)
 	elif gold:
 		hud.show_gain("GOLD ×5 +" + Game.fmt_len(r["m"]), Color("#ffcf3f"))
 	else:
@@ -471,7 +471,7 @@ func _spawn_find(at: Vector3, F: Dictionary) -> void:
 		if F.has("special"):
 			Game.toast.emit("Da glitzert ein goldener Ring!", "gold")
 		else:
-			Game.toast.emit("Da glitzert was: %s!" % Game.RARITY[r]["name"], "big")
+			Game.toast.emit(tr("Da glitzert was: %s!") % tr(Game.RARITY[r]["name"]), "big")
 	add_child(g)
 	g.position = Vector3(at.x, -Game.depth - 0.015, at.z)
 	finds.append({"node": g, "F": F})
@@ -536,7 +536,7 @@ func _collect(i: int) -> void:
 		Game.bag.append(F["id"])
 		Game.found_total += 1
 		Game.best_rarity = maxi(Game.best_rarity, r)
-		Game.toast.emit("Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben." % [Game.RARITY[r]["glow"], Game.RARITY[r]["name"]], "big" if r >= 2 else "")
+		Game.toast.emit(tr("Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben.") % [tr(Game.RARITY[r]["glow"]), tr(Game.RARITY[r]["name"])], "big" if r >= 2 else "")
 	# Der Klumpen fliegt in die Hand
 	var node: Node3D = f["node"]
 	for c in node.get_children():
@@ -566,7 +566,7 @@ func _sonar_reached() -> void:
 	Game.sonar = {}
 	var at := _scatter(_aim_point()) if player.state == "bottom" else Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
 	_spawn_find(at, F)
-	Game.toast.emit("Echolot-Ziel erreicht: %s! Der Klumpen liegt in der Sohle." % k["name"], "big")
+	Game.toast.emit(tr("Echolot-Ziel erreicht: %s! Der Klumpen liegt in der Sohle.") % tr(k["name"]), "big")
 
 
 # ---------- Helfer ----------
@@ -781,9 +781,9 @@ func _update_board() -> void:
 	pile.scale = Vector3(r, h, r)
 	pile.position.y = h / 2.0 - 0.05
 	hill_label.position = HILL_POS + Vector3(0, h + 1.2, 0)
-	hill_label.text = "AUSHUBBERG\n%s m³" % Game.fmt_num(roundf(vol))
+	hill_label.text = tr("AUSHUBBERG") + "\n%s m³" % Game.fmt_num(roundf(vol))
 	hill_obstacle[1] = r * 0.92
-	var lines := PackedStringArray(["AUFTRÄGE"])
+	var lines := PackedStringArray([tr("AUFTRÄGE")])
 	for l in Game.quest_lines():
 		lines.append("□ " + l)
 	board_label.text = "\n".join(lines)
@@ -964,7 +964,7 @@ func _update_bonus(delta: float) -> void:
 	if step > last_bonus_step:
 		last_bonus_step = step
 		if step % 5 == 0:
-			Game.toast.emit("Tiefenbonus %s! Je länger du unten bleibst, desto mehr ist der Eimer wert." % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
+			Game.toast.emit(tr("Tiefenbonus %s! Je länger du unten bleibst, desto mehr ist der Eimer wert.") % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
 
 
 ## Goldader: etwa alle ein bis zwei Minuten leuchtet die Sohle 10 Sekunden lang golden.
@@ -987,7 +987,7 @@ func _on_descend() -> void:
 	Sfx.play("card")
 	if m["id"] == "gold":
 		gold_timer = 10.0
-	hud.show_mod_card("Gang %d%s" % [Game.trips + 1, ("  ·  Serie %d" % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
+	hud.show_mod_card(tr("Gang %d%s") % [Game.trips + 1, (tr("  ·  Serie %d") % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
 
 
 ## Wo trifft der Blick die Sohle?
@@ -1059,14 +1059,14 @@ func _faint() -> void:
 	if not items.is_empty():
 		get_tree().create_timer(1.5).timeout.connect(_queue_reveal.bind(items))
 	if lost > 0:
-		Game.toast.emit("%d Klumpen sind beim Rausziehen verloren gegangen." % lost, "warn")
+		Game.toast.emit(tr("%d Klumpen sind beim Rausziehen verloren gegangen.") % lost, "warn")
 	var had_streak := Game.streak
 	Game.streak = 0
 	_end_trip()
 	player.place_on_surface()
 	Game.toast.emit("Licht aus! Die Nachbarskinder haben dich rausgezogen. Der Eimer ist weg.", "warn")
 	if had_streak > 1:
-		Game.toast.emit("Deine Serie von %d Gängen ist gerissen." % had_streak, "warn")
+		Game.toast.emit(tr("Deine Serie von %d Gängen ist gerissen.") % had_streak, "warn")
 	Game.save_game()
 
 
@@ -1104,16 +1104,16 @@ func _prompt(zone: String) -> Array:
 				return ["Klick  GOLDADER! Schnell graben, jeder Schlag ×5", true]
 			return ["Klick  graben   ·   F  hochklettern", false]
 		"climb":
-			return ["Klettert %s …   F  umkehren" % ("hoch" if player.climb_dir > 0 else "runter"), false]
+			return ["Klettert hoch …   F  umkehren" if player.climb_dir > 0 else "Klettert runter …   F  umkehren", false]
 		_:
 			if dialog.active:
 				return ["", false]
 			var npc := _near_npc()
 			if npc != "":
-				return ["E  Mit %s reden" % Game.NPCS[npc]["short"], false]
+				return [tr("E  Mit %s reden") % tr(Game.NPCS[npc]["short"]), false]
 			if Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6:
 				return ["E  Werkbank öffnen", false]
-			return ["F  Sofort wieder runter in Gang %d" % (Game.trips + 1), true]
+			return [tr("F  Sofort wieder runter in Gang %d") % (Game.trips + 1), true]
 
 
 # ---------- Licht ----------

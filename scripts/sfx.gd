@@ -1,40 +1,103 @@
 extends Node
-## Alle Töne des Spiels, beim Start im Code erzeugt (keine Audiodateien nötig).
-## Als Autoload "Sfx" überall erreichbar: Sfx.play("dig"), Sfx.play("coins", 1.2, -4.0).
-## Später können hier echte Aufnahmen die erzeugten Töne ersetzen.
+## Alle Töne des Spiels. Als Autoload "Sfx" überall erreichbar:
+## Sfx.play("dig"), Sfx.play("coins", 1.2, -4.0).
+## Die Geräusche sind echte Aufnahmen aus assets/sounds/ in mehreren Fassungen, von denen
+## nie zweimal dieselbe hintereinander kommt. Signale wie Echolot, Warnung und die kleinen
+## Melodien entstehen weiter im Code. Fehlt eine Aufnahme, springt der erzeugte Ton ein.
 
 const RATE := 22050
 
+# Name: [[Datei ohne Nummer, Anzahl Fassungen, Lautstärke in dB], ...]
+# Mehrere Einträge klingen gleichzeitig.
+const RECORDED := {
+	"dig": [["graben", 6, 0.0]],
+	"dig_hard": [["schaufel", 4, -2.0], ["geroell", 2, -8.0]],
+	"jack": [["hammer", 4, 0.0]],
+	"crit": [["stein", 1, 0.0], ["geroell", 2, 0.0]],
+	"gold": [["muenze", 1, 0.0]],
+	"full": [["eimer", 1, 0.0]],
+	"rung": [["sprosse", 3, 0.0]],
+	"knock": [["klopfen", 2, 0.0]],
+	"card": [["papier", 1, 0.0]],
+	"buy": [["kasse", 1, 0.0]],
+	"coins": [["muenzen", 1, 0.0]],
+	"splash": [["platsch", 1, 0.0]],
+	"drip": [["tropfen", 1, 0.0]],
+	"chirp": [["amsel", 4, 0.0]],
+	"chirp2": [["spatz", 1, 0.0]],
+	"stamp": [["stempel", 1, 0.0]],
+}
+
 var muted := false
 var sounds: Dictionary = {}
+var takes: Dictionary = {}   # Datei ohne Nummer: Array der Fassungen
+var last_take: Dictionary = {}
 var players: Array[AudioStreamPlayer] = []
 var next := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for i in 12:
+	for i in 16:
 		var p := AudioStreamPlayer.new()
 		p.bus = Music.BUS_SFX
 		add_child(p)
 		players.append(p)
 	_build()
+	_load_takes()
 
 
 func play(sound: String, pitch: float = 1.0, volume_db: float = 0.0) -> void:
-	if muted or not sounds.has(sound):
+	if muted:
 		return
+	var recorded := false
+	for layer in RECORDED.get(sound, []):
+		var list: Array = takes.get(layer[0], [])
+		if not list.is_empty():
+			_start(_pick(layer[0], list), pitch, volume_db + float(layer[2]))
+			recorded = true
+	if not recorded and sounds.has(sound):
+		_start(sounds[sound], pitch, volume_db)
+
+
+func _start(stream: AudioStream, pitch: float, volume_db: float) -> void:
 	var p := players[next]
 	next = (next + 1) % players.size()
-	p.stream = sounds[sound]
+	p.stream = stream
 	p.pitch_scale = pitch
 	p.volume_db = volume_db
 	p.play()
 
 
+## Zufällige Fassung, aber nie dieselbe wie beim letzten Mal.
+func _pick(key: String, list: Array) -> AudioStream:
+	var i := randi() % list.size()
+	if list.size() > 1 and i == int(last_take.get(key, -1)):
+		i = (i + 1) % list.size()
+	last_take[key] = i
+	return list[i]
+
+
+func _load_takes() -> void:
+	for layers: Array in RECORDED.values():
+		for layer: Array in layers:
+			if takes.has(layer[0]):
+				continue
+			var list: Array = []
+			for n in int(layer[1]):
+				var path := "res://assets/sounds/%s_%d.ogg" % [layer[0], n + 1]
+				if ResourceLoader.exists(path):
+					list.append(load(path))
+				else:
+					push_warning("Aufnahme fehlt: " + path)
+			takes[layer[0]] = list
+
+
 # ---------- Klangbausteine ----------
 func _build() -> void:
 	sounds["dig"] = _wav(_noise(0.14, 0.18, 0.8))
+	sounds["dig_hard"] = sounds["dig"]
+	sounds["chirp2"] = _wav(_tone(2800, 0.09, 0.15, "sine", 0.0, 1.5))
 	sounds["jack"] = _wav(_mix([_noise(0.06, 0.45, 0.6), _tone(900, 0.06, 0.15, "square")]))
 	sounds["crit"] = _wav(_mix([_noise(0.3, 0.08, 0.9), _tone(220, 0.25, 0.3, "square"), _tone(1760, 0.2, 0.2, "triangle", 0.05)]))
 	sounds["gold"] = _wav(_tone(2400, 0.08, 0.3, "triangle"))

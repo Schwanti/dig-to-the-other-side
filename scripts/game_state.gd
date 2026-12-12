@@ -541,7 +541,8 @@ func check_quests() -> void:
 			eur += float(q["r"])
 			total_eur += float(q["r"])
 			toast.emit(tr("Abgehakt: %s. Dafür gibt es %s.") % [tr(q["t"]), fmt_eur(q["r"])], "big")
-			Sfx.play("quest")
+			Sfx.play("stamp")
+			Sfx.play("quest", 1.0, -6.0)
 
 func quest_lines() -> Array:
 	var out: Array = side_lines()

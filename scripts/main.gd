@@ -196,8 +196,11 @@ func _process(delta: float) -> void:
 	# Geräuschkulisse: oben Vögel, unten Tropfen
 	ambient_acc -= delta
 	if ambient_acc <= 0.0:
-		ambient_acc = 2.5 + randf() * 5.0
-		Sfx.play("chirp" if player.position.y > -2.0 else "drip", randf_range(0.9, 1.15), -6.0)
+		ambient_acc = 4.0 + randf() * 6.0
+		if player.position.y > -2.0:
+			Sfx.play("chirp" if randf() < 0.65 else "chirp2", randf_range(0.95, 1.06), -6.0)
+		else:
+			Sfx.play("drip", randf_range(0.85, 1.2), -8.0)
 	if clock - last_hit > 0.8:
 		combo = 0
 		combo_level = 0
@@ -294,7 +297,8 @@ func _on_dig() -> void:
 	if Game.lv["tool"] == 3:
 		Sfx.play("jack", randf_range(0.9, 1.1), -4.0)
 	else:
-		Sfx.play("dig", randf_range(0.85, 1.1) * (1.0 + float(L["hard"]) * 0.12))
+		# Erde und Lehm klingen weich, ab Sandstein kratzt die Schaufel am Stein
+		Sfx.play("dig" if float(L["hard"]) < 2.0 else "dig_hard", randf_range(0.88, 1.12))
 	if crit:
 		Sfx.play("crit")
 	elif gold:

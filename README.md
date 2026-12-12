@@ -38,7 +38,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/workbench_ui.gd` | Werkbank: Baumarktprospekt (Ausrüstung, Helfer) und Sammelalbum. |
 | `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
 | `scripts/gauge.gd` | Tiefenleiste als Zollstock im HUD und Querschnitt-Tafel im Garten. |
-| `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
+| `scripts/sfx.gd` | Alle Töne: Aufnahmen in mehreren Fassungen, dazu im Code erzeugte Signale. Als Autoload `Sfx` erreichbar. |
 | `scripts/music.gd` | Musik aus vier Spuren und die Lautstärken. Als Autoload `Music` erreichbar. |
 | `scripts/menu.gd` | Startbildschirm und Pausenmenü als Bauantrag. |
 | `scripts/paper.gd`, `scripts/paper_box.gd` | Baukasten für die Oberfläche: Schriften, Papiersorten, Knöpfe, Regler. |
@@ -51,6 +51,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `assets/models/` | 3D-Modelle von Kenney (Nature Kit, Survival Kit, City Kit Suburban). |
 | `assets/textures/` | Boden- und Gesteinstexturen von Poly Haven (Farbe und Relief, 1K). |
 | `assets/fonts/` | Drei Schriften: Handschrift, Werbeschrift, Kassenbon. |
+| `assets/sounds/` | Zugeschnittene Geräuschaufnahmen, je Fassung eine Datei (`graben_1.ogg`, `graben_2.ogg` …). |
 | `assets/music/` | Die vier Musikspuren: Garten, Loch, Tiefe, Lampe. |
 | `tools/musik.mjs` | Erzeugt die Musikspuren neu (braucht Node und ffmpeg): `node tools/musik.mjs` |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
@@ -98,16 +99,16 @@ Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ände
 
 **Paket 9 (fertig):** Anti-KI-Paket. Oberfläche aus Papier und Pappe mit Kritzelzeichnungen, Kassenbon beim Verkaufen, Figuren mit Gesichtern, bewohnter Garten mit Nachbargrundstück, Straße und Hügeln, 16 Kuriositäten in der Schachtwand, überarbeitete Texte. Pro Meilenstein steht ein Gartenzwerg mehr am Loch. Sie drehen sich nur um, wenn keiner hinsieht.
 
-**Offen für Kapitel 1:**
-- Echte Aufnahmen statt erzeugter Töne
+**Nachtrag Geräusche (fertig):** Echte Aufnahmen für Graben, Presslufthammer, Geröll, Leiter, Eimer, Kasse, Münzen, Papier, Stempel, Vögel und Tropfen. Ab Sandstein kratzt die Schaufel am Stein.
 
-Danach Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
+Damit ist Kapitel 1 vollständig. Als Nächstes Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
 
 ## Fremde Inhalte
 
 Die Schriften stehen unter der **SIL Open Font License** (auch kommerziell nutzbar, Lizenztexte liegen daneben): Patrick Hand (Patrick Wagesreiter), Bowlby One (Vernon Adams), Courier Prime (Alan Dague-Greene).
 
-Alle Modelle und Texturen stehen unter **CC0** (gemeinfrei, auch kommerziell nutzbar, ohne Namensnennung). Wir nennen die Quellen trotzdem gern:
+Alle Modelle, Texturen und Geräusche stehen unter **CC0** (gemeinfrei, auch kommerziell nutzbar, ohne Namensnennung). Wir nennen die Quellen trotzdem gern:
 
 - Modelle: [Kenney](https://kenney.nl) – Nature Kit, Survival Kit, City Kit (Suburban). Die Lizenzdateien liegen in den Unterordnern von `assets/models/`.
 - Texturen: [Poly Haven](https://polyhaven.com) – sparse_grass, excavated_soil_wall, brown_mud_rocks_01, sandstone_cracks, dark_rock, dirt.
+- Geräusche: [Freesound](https://freesound.org) – Schaufel ([Ali_6868](https://freesound.org/people/Ali_6868/sounds/384362/)), Graben ([RavenWolfProds](https://freesound.org/people/RavenWolfProds/sounds/503672/)), Presslufthammer ([thomaspettigrew](https://freesound.org/people/thomaspettigrew/sounds/273697/)), Stein ([CamoMano](https://freesound.org/people/CamoMano/sounds/431019/)), Kasse ([Zott820](https://freesound.org/people/Zott820/sounds/209578/)), Münzen ([clairinski](https://freesound.org/people/clairinski/sounds/184372/)), einzelne Münze ([cabled_mess](https://freesound.org/people/cabled_mess/sounds/350876/)), Papier ([LilMati](https://freesound.org/people/LilMati/sounds/397548/)), Platschen ([Fission9](https://freesound.org/people/Fission9/sounds/583348/)), Tropfen ([Selulance](https://freesound.org/people/Selulance/sounds/395258/)), Amsel ([Sesom42](https://freesound.org/people/Sesom42/sounds/431911/)), Spatz ([alegemaate](https://freesound.org/people/alegemaate/sounds/233254/)), Klopfen und Sprossen ([Flem0527](https://freesound.org/people/Flem0527/sounds/629987/)), Geröll ([Sheyvan](https://freesound.org/people/Sheyvan/sounds/569746/)), Eimer ([melle_teich](https://freesound.org/people/melle_teich/sounds/565968/)), Stempel ([kermite607](https://freesound.org/people/kermite607/sounds/362624/)).

@@ -24,7 +24,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | E | Werkbank öffnen, mit Figuren reden, im Gespräch weiter |
 | 1 / 2 | Antwort im Gespräch wählen |
 | M | Ton an oder aus |
-| Esc | Pausenmenü (dort auch Sprache und „Neu anfangen“) |
+| Esc | Pausenmenü (dort auch Lautstärke, Sprache und „Neu anfangen“) |
 
 ## Aufbau
 
@@ -39,6 +39,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
 | `scripts/gauge.gd` | Tiefenleiste im HUD und Querschnitt-Tafel im Garten. |
 | `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
+| `scripts/music.gd` | Musik aus vier Spuren und die Lautstärken. Als Autoload `Music` erreichbar. |
 | `scripts/menu.gd` | Startbildschirm und Pausenmenü. |
 | `scripts/lang.gd` | Sprachwahl, merkt sich die Sprache. Als Autoload `Lang` erreichbar. |
 | `scripts/lang_en.gd` | Alle englischen Texte, mit dem deutschen Text als Schlüssel. |
@@ -46,11 +47,13 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `shaders/stylized_ground.gdshader` | Macht aus Foto-Texturen gezeichnet wirkenden Boden mit echtem Relief. |
 | `assets/models/` | 3D-Modelle von Kenney (Nature Kit, Survival Kit, City Kit Suburban). |
 | `assets/textures/` | Boden- und Gesteinstexturen von Poly Haven (Farbe und Relief, 1K). |
+| `assets/music/` | Die vier Musikspuren: Garten, Loch, Tiefe, Lampe. |
+| `tools/musik.mjs` | Erzeugt die Musikspuren neu (braucht Node und ffmpeg): `node tools/musik.mjs` |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
 
-Die Sprache liegt getrennt davon in `user://einstellungen.cfg`.
+Sprache und Lautstärke liegen getrennt davon in `user://einstellungen.cfg`.
 
 ## Texte und Sprachen
 
@@ -79,9 +82,10 @@ Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ände
 
 **Paket 7 (fertig):** Deutsch und Englisch, umschaltbar im Startbildschirm und Pausenmenü. Beim ersten Start entscheidet die Systemsprache. Zahlen und Beträge passen sich der Sprache an.
 
+**Paket 8 (fertig):** Eigene Musik aus vier Spuren, die im selben Takt laufen und ineinander blenden: oben der Garten, unten das Loch, ab 15 m kommt die Tiefe dazu, bei schwachem Licht ein tickender Puls. Regler für Musik und Geräusche im Menü.
+
 **Offen für Kapitel 1:**
 - Echte Aufnahmen statt erzeugter Töne
-- Musik
 
 Danach Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
 

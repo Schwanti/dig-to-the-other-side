@@ -15,6 +15,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in 12:
 		var p := AudioStreamPlayer.new()
+		p.bus = Music.BUS_SFX
 		add_child(p)
 		players.append(p)
 	_build()

@@ -21,6 +21,8 @@ const TEXTS := {
 	"Pause": "Paused",
 	"Der Spielstand wird automatisch gespeichert.": "Your game is saved automatically.",
 	"WEITER": "CONTINUE",
+	"Musik": "Music",
+	"Geräusche": "Sounds",
 	"Neu anfangen": "Start over",
 	"Loch zuschütten und alles verlieren?": "Fill in the hole and lose everything?",
 	"Ja, neu anfangen": "Yes, start over",

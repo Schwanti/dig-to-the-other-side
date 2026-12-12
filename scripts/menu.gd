@@ -73,6 +73,14 @@ func _ready() -> void:
 	go_b.pressed.connect(close)
 	v.add_child(go_b)
 
+	var sound := GridContainer.new()
+	sound.columns = 2
+	sound.add_theme_constant_override("h_separation", 24)
+	sound.add_theme_constant_override("v_separation", 6)
+	_add_volume(sound, "Musik", Music.BUS_MUSIC)
+	_add_volume(sound, "Geräusche", Music.BUS_SFX)
+	v.add_child(sound)
+
 	var lang_b := Button.new()
 	lang_b.text = "Sprache / Language: Deutsch"
 	lang_b.custom_minimum_size = Vector2(0, 38)
@@ -83,6 +91,29 @@ func _ready() -> void:
 	reset_box.add_theme_constant_override("separation", 10)
 	v.add_child(reset_box)
 	_reset_idle()
+
+
+func _add_volume(parent: Control, text: String, bus: String) -> void:
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(110, 0)
+	l.add_theme_color_override("font_color", Color("#d8cbbd"))
+	parent.add_child(l)
+	var s := HSlider.new()
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = Music.volumes[bus]
+	s.custom_minimum_size = Vector2(0, 24)
+	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	s.value_changed.connect(_on_volume.bind(bus))
+	parent.add_child(s)
+
+
+func _on_volume(value: float, bus: String) -> void:
+	Music.set_volume(bus, value)
+	if bus == Music.BUS_SFX:
+		Sfx.play("pick")   # Hörprobe
 
 
 func open_start(save_found: bool) -> void:
@@ -128,6 +159,7 @@ func _show() -> void:
 
 
 func close() -> void:
+	Music.save_volumes()
 	visible = false
 	get_tree().paused = false
 	Game.capture_mouse(true)
@@ -166,6 +198,7 @@ func _reset_confirm() -> void:
 
 
 func _reset_do() -> void:
+	Music.save_volumes()
 	Game.reset_game()
 	get_tree().paused = false
 	get_tree().reload_current_scene()

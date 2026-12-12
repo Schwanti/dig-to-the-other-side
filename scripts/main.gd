@@ -112,6 +112,7 @@ func _ready() -> void:
 	var loaded := Game.load_game() and Game.depth > 0.05
 	if loaded:
 		player.place_on_surface()
+	Music.set_place(maxf(0.0, -player.position.y) if loaded else 0.0, 1.0)
 	# Startbildschirm: das Spiel wartet, bis man auf Losgraben oder Weitergraben klickt
 	menu.open_start(loaded)
 
@@ -122,6 +123,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("mute"):
 		Sfx.muted = not Sfx.muted
+		AudioServer.set_bus_mute(0, Sfx.muted)   # auch die Musik
 		Game.toast.emit("Ton aus" if Sfx.muted else "Ton an", "")
 
 
@@ -135,6 +137,7 @@ func _process(delta: float) -> void:
 	_update_lamp(delta)
 	shaft.update_depth(Game.depth)
 	_update_light()
+	Music.set_place(maxf(0.0, -player.position.y), Game.batt / Game.lamp_max())
 	_update_bonus(delta)
 	_update_gold(delta)
 	_update_finds()

@@ -23,6 +23,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Lang="*res://scripts/lang.gd"
+Music="*res://scripts/music.gd"
 Sfx="*res://scripts/sfx.gd"
 Game="*res://scripts/game_state.gd"
 

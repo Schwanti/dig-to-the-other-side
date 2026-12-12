@@ -65,13 +65,13 @@ func _ready() -> void:
 
 func open() -> void:
 	visible = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.capture_mouse(false)
 	_rebuild()
 
 
 func close_ui() -> void:
 	visible = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.capture_mouse(true)
 	closed.emit()
 
 

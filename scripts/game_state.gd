@@ -338,6 +338,17 @@ func _ready() -> void:
 	batt = lamp_max()
 
 
+## Ob gerade gespielt wird (Umschauen und Graben mit der Maus).
+## Eigener Merker statt Input.mouse_mode, damit das Spiel auch dann steuerbar
+## bleibt, wenn das Einfangen der Maus einmal nicht greift.
+var mouse_captured := false
+
+
+func capture_mouse(on: bool) -> void:
+	mouse_captured = on
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on else Input.MOUSE_MODE_VISIBLE
+
+
 # ---------- Regeln ----------
 func tier(k: String) -> float:
 	return float(TRACKS[k]["tiers"][lv[k]]["v"])

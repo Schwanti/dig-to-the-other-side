@@ -129,7 +129,7 @@ func _process(delta: float) -> void:
 	cooldown -= delta
 	clock += delta
 	# Presslufthammer: gedrückt halten hämmert von selbst
-	if Game.lv["tool"] == 3 and Input.is_action_pressed("dig") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if Game.lv["tool"] == 3 and Input.is_action_pressed("dig") and Game.mouse_captured:
 		_on_dig()
 
 	_update_lamp(delta)

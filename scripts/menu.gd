@@ -99,7 +99,7 @@ func open_pause() -> void:
 func _show() -> void:
 	visible = true
 	get_tree().paused = true
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Game.capture_mouse(false)
 	_reset_idle()
 	go_b.grab_focus()
 
@@ -107,7 +107,7 @@ func _show() -> void:
 func close() -> void:
 	visible = false
 	get_tree().paused = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	Game.capture_mouse(true)
 
 
 func _unhandled_input(event: InputEvent) -> void:

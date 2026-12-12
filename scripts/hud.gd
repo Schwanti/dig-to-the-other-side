@@ -152,6 +152,17 @@ func _ready() -> void:
 
 	Game.toast.connect(show_toast)
 
+	# Das HUD zeigt nur an. Keine Anzeige darf Mausklicks schlucken, sonst landet
+	# ein Klick bei eingefangener Maus auf dem Fadenkreuz statt beim Graben.
+	for c in find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	get_tree().node_added.connect(_on_node_added)
+
+
+func _on_node_added(n: Node) -> void:
+	if n is Control and is_ancestor_of(n):
+		(n as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+
 
 func _plate() -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -224,7 +235,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	prompt_l.reset_size()
 	prompt_l.position = Vector2((vp.x - prompt_l.size.x) / 2.0, vp.y - prompt_l.size.y - 22.0)
 	cross.position = vp / 2.0 - Vector2(3, 3)
-	cross.visible = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	cross.visible = Game.mouse_captured
 	gain_l.position = vp / 2.0 + Vector2(14, -34)
 	toast_box.position = Vector2(vp.x - 396.0, 16.0)
 
@@ -270,7 +281,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 		reveal_panel.position = Vector2((vp.x - reveal_panel.size.x) / 2.0, vp.y * 0.14)
 	var c: int = extra.get("combo", 0)
 	var cm: float = extra.get("combo_mult", 1.0)
-	var show_takt := c > 2 and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	var show_takt := c > 2 and Game.mouse_captured
 	takt_l.visible = show_takt
 	takt_bar.visible = show_takt
 	if show_takt:
@@ -379,9 +390,6 @@ func show_toast(text: String, kind: String = "") -> void:
 		var old := toast_box.get_child(0)
 		toast_box.remove_child(old)
 		old.queue_free()
-	get_tree().create_timer(6.0 if kind == "big" else 4.5).timeout.connect(_expire.bind(p))
+	# Direkt mit dem Hinweis verbinden: Wird er vorher gelöscht, löst Godot die Verbindung selbst
+	get_tree().create_timer(6.0 if kind == "big" else 4.5).timeout.connect(p.queue_free)
 
-
-func _expire(p: Node) -> void:
-	if is_instance_valid(p):
-		p.queue_free()

@@ -67,16 +67,20 @@ func _ready() -> void:
 	position = Vector3(0, 0, 0.4)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not input_enabled:
-		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+## Umschauen schon in _input, bevor die Oberfläche (HUD) die Mausbewegung abfangen kann.
+func _input(event: InputEvent) -> void:
+	if input_enabled and event is InputEventMouseMotion and Game.mouse_captured:
 		var motion := event as InputEventMouseMotion
 		yaw -= motion.relative.x * LOOK_SPEED
 		pitch = clampf(pitch - motion.relative.y * LOOK_SPEED, -1.55, 1.55)
-	elif event.is_action_pressed("dig") or event.is_action_pressed("dig_key"):
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not input_enabled:
+		return
+	if event.is_action_pressed("dig") or event.is_action_pressed("dig_key"):
+		if not Game.mouse_captured:
+			Game.capture_mouse(true)
 			return
 		dig_pressed.emit()
 	elif event.is_action_pressed("climb"):
@@ -85,7 +89,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("use"):
 		use_pressed.emit()
 	elif event.is_action_pressed("ui_cancel"):
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		Game.capture_mouse(false)
 
 
 func _process(delta: float) -> void:

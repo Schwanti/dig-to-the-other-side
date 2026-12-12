@@ -85,6 +85,29 @@ static func tint(root: Node, palette: Dictionary) -> void:
 			m.set_surface_override_material(i, copy)
 
 
+static var _grounds: Array[ShaderMaterial] = []
+static var _ground_origin := 0.0
+
+
+static func forget_grounds() -> void:
+	_grounds.clear()
+	_ground_origin = 0.0
+
+
+## Der Nullpunkt der Welt liegt jetzt in der Tiefe o (siehe Game.origin). Das Muster der Wände
+## soll dabei stehen bleiben. Übergeben wird nur der Rest innerhalb einer Wiederholung,
+## damit der Shader mit kleinen Zahlen rechnet.
+static func set_origin(o: float) -> void:
+	_ground_origin = o
+	for m in _grounds:
+		_apply_origin(m)
+
+
+static func _apply_origin(m: ShaderMaterial) -> void:
+	m.set_shader_parameter("tex_shift", fposmod(_ground_origin * float(m.get_shader_parameter("tex_scale")), 1.0))
+	m.set_shader_parameter("band_shift", fposmod(_ground_origin * 2.3, TAU))
+
+
 ## Stilisiertes Bodenmaterial aus einem Poly-Haven-Texturpaar.
 static func ground(tex_id: String, dark: Color, base: Color, light: Color, scale := 0.5) -> ShaderMaterial:
 	var albedo: Texture2D = load(TEX + tex_id + "_diff_1k.jpg")
@@ -98,6 +121,8 @@ static func ground(tex_id: String, dark: Color, base: Color, light: Color, scale
 	m.set_shader_parameter("col_light", light)
 	m.set_shader_parameter("tex_scale", scale)
 	m.set_shader_parameter("lum_mid", _avg_lum(tex_id, albedo))
+	_grounds.append(m)
+	_apply_origin(m)
 	return m
 
 

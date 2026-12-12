@@ -13,14 +13,18 @@ var show_player := false
 
 var _top := 0.0
 var _bot := 0.0
+var _from := 0.0   # Ausschnitt in m, hängt am Kapitel
+var _to := 800.0
 
 
 func _y(d: float) -> float:
-	var logmax := log(1.0 + Game.GAUGE_MAX)
-	return _top + (_bot - _top) * log(1.0 + clampf(d, 0.0, Game.GAUGE_MAX)) / logmax
+	var span: float = _to - _from
+	return _top + (_bot - _top) * log(1.0 + clampf(d - _from, 0.0, span)) / log(1.0 + span)
 
 
 func _draw() -> void:
+	_from = Game.ch["gauge"][0]
+	_to = Game.ch["gauge"][1]
 	var s := 1.7 if big else 1.0
 	_top = 130.0 if big else 14.0
 	_bot = size.y - (30.0 if big else 12.0)
@@ -41,9 +45,11 @@ func _draw() -> void:
 		draw_rect(Rect2(x, y - 3 * s, cw, h + 8 * s), WOOD if i % 2 == 0 else WOOD.darkened(0.07))
 	for i in Game.LAYERS.size():
 		var a := Game.layer_from(i)
-		if a >= minf(Game.GAUGE_MAX, Game.depth):
+		if a >= minf(_to, Game.depth):
 			break
-		var b := minf(minf(float(Game.LAYERS[i]["to"]), Game.GAUGE_MAX), Game.depth)
+		if float(Game.LAYERS[i]["to"]) <= _from:
+			continue
+		var b := minf(minf(float(Game.LAYERS[i]["to"]), _to), Game.depth)
 		draw_rect(Rect2(cx + cw * 0.62, _y(a), cw * 0.42, _y(b) - _y(a) + 0.5), Game.LAYERS[i]["base"])
 	for i in 61:
 		var y := lerpf(_top, _bot, i / 60.0)
@@ -58,7 +64,7 @@ func _draw() -> void:
 	var last_y := -1000.0
 	var fs := int(17 * s)
 	for m in Game.MILESTONES:
-		if not m.has("name"):
+		if not m.has("name") or float(m["d"]) < _from or float(m["d"]) > _to:
 			continue
 		var y := _y(float(m["d"]))
 		var reached := Game.depth >= float(m["d"])

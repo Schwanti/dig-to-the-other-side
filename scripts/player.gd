@@ -1,10 +1,10 @@
 extends Node3D
 ## Spielfigur in der Ich-Perspektive: umschauen, laufen, Leiter klettern.
-## Zustände: "surface" (Garten), "bottom" (Sohle des Lochs), "climb" (auf der Leiter).
+## Zustände: "base" (an der Basis, in Kapitel 1 der Garten), "bottom" (Sohle des Lochs), "climb" (auf der Leiter).
 
 signal dig_pressed
 signal use_pressed
-signal arrived_surface
+signal arrived_base
 signal arrived_bottom
 signal descend_started
 
@@ -20,7 +20,8 @@ var pitch := -1.0
 var shake := 0.0
 var input_enabled := true
 var climb_locked := false   # während eines Gesprächs
-var obstacles: Array = []   # [Mitte, Radius] von Dingen im Garten, durch die man nicht läuft
+var base                    # die Basis (garden.gd), setzt main.gd
+var depth_m := 0.0          # echte Tiefe in m. position.y folgt daraus, siehe Game.origin
 
 var cam: Camera3D
 var lamp: SpotLight3D
@@ -99,22 +100,23 @@ func _process(delta: float) -> void:
 		var side := Input.get_axis("move_left", "move_right")
 		if fwd != 0.0 or side != 0.0:
 			var dir := Vector2(side, fwd).normalized()
-			var speed := (3.2 if state == "surface" else 2.0) * delta
+			var speed := (3.2 if state == "base" else 2.0) * delta
 			position.x += (dir.x * cos(yaw) + dir.y * sin(yaw)) * speed
 			position.z += (dir.y * cos(yaw) - dir.x * sin(yaw)) * speed
 	_keep_inside()
 
 	match state:
 		"bottom":
-			position.y = -Game.depth
-		"surface":
-			position.y = 0.0
+			depth_m = Game.depth
+		"base":
+			depth_m = Game.base_depth
 		"climb":
 			_climb_step(delta)
+	position.y = Game.world_y(depth_m)
 
 	# Kamera, Wackeln beim Graben und Werkzeug-Schwung
 	shake *= pow(0.001, delta)
-	var bob := sin(position.y / RUNG_STEP * PI) * 0.03 if state == "climb" else 0.0
+	var bob := sin(-depth_m / RUNG_STEP * PI) * 0.03 if state == "climb" else 0.0
 	cam.position = Vector3(randf_range(-shake, shake), Game.EYE + bob + randf_range(-shake, shake), 0.0)
 	cam.rotation = Vector3(pitch, yaw, 0.0)
 	_swing = minf(1.0, _swing + delta * 4.2)
@@ -130,31 +132,20 @@ func _keep_inside() -> void:
 		var f := (Game.R - 0.35) / r
 		position.x *= f
 		position.z *= f
-	elif state == "surface":
-		if r < Game.R + 0.35:
-			var f := (Game.R + 0.35) / maxf(r, 0.001)
-			position.x *= f
-			position.z *= f
-		elif r > 22.0:
-			position.x *= 22.0 / r
-			position.z *= 22.0 / r
-		if position.z > 8.6 and absf(position.x) < 14.6:
-			position.z = 8.6   # Gartenzaun
-		for o in obstacles:
-			var c: Vector3 = o[0]
-			var rad: float = o[1]
-			var dv := Vector2(position.x - c.x, position.z - c.z)
-			if dv.length() < rad and dv.length() > 0.001:
-				var push := dv.normalized() * rad
-				position.x = c.x + push.x
-				position.z = c.z + push.y
+	elif state == "base":
+		position = base.keep_inside(position)
+
+
+## Meter bis zur Basis.
+func below_base() -> float:
+	return Game.below_base(depth_m)
 
 
 func toggle_climb() -> void:
 	match state:
 		"bottom":
 			start_climb(1)
-		"surface":
+		"base":
 			start_climb(-1)
 			descend_started.emit()
 		"climb":
@@ -172,27 +163,28 @@ func start_climb(dir: int) -> void:
 
 func _climb_step(delta: float) -> void:
 	var v := Game.climb_v() * (3.0 if climb_dir < 0 else 1.0)  # runter geht schneller
-	var before := position.y
-	position.y += climb_dir * v * delta
-	_rung_acc += absf(position.y - before)
+	depth_m -= climb_dir * v * delta
+	_rung_acc += v * delta
 	if _rung_acc > RUNG_STEP:
 		_rung_acc = 0.0
 		Sfx.play("rung", randf_range(0.95, 1.1), -8.0)
-	if climb_dir > 0 and position.y >= 0.0:
-		place_on_surface()
-		arrived_surface.emit()
-	elif climb_dir < 0 and position.y <= -Game.depth:
+	if climb_dir > 0 and depth_m <= Game.base_depth:
+		place_at_base()
+		arrived_base.emit()
+	elif climb_dir < 0 and depth_m >= Game.depth:
 		state = "bottom"
-		position = Vector3(Game.R - 0.7, -Game.depth, 0.0)
+		depth_m = Game.depth
+		position = Vector3(Game.R - 0.7, Game.world_y(depth_m), 0.0)
 		yaw = PI / 2.0
 		pitch = -0.7
 		arrived_bottom.emit()
 
 
-func place_on_surface() -> void:
-	state = "surface"
+func place_at_base() -> void:
+	state = "base"
 	climb_dir = 0
-	position = Vector3(Game.R + 1.1, 0.0, 0.3)
+	depth_m = Game.base_depth
+	position = base.arrival() + Vector3(0.0, Game.world_y(depth_m), 0.0)
 	yaw = -PI / 2.0
 	pitch = -0.1
 

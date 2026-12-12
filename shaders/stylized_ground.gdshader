@@ -18,6 +18,9 @@ uniform float bands = 4.0;            // Farbstufen
 uniform float normal_strength = 1.0;
 uniform float strata = 0.06;          // waagerechte Gesteinsbänder
 uniform float roughness_value = 0.95;
+// Versatz der Höhe, wenn der Nullpunkt der Welt verschoben ist (siehe Look.set_origin)
+uniform float tex_shift = 0.0;        // in Wiederholungen der Textur, 0 bis 1
+uniform float band_shift = 0.0;       // im Bogenmaß der Gesteinsbänder
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -38,6 +41,7 @@ void fragment() {
 	vec3 w = pow(abs(n), vec3(4.0));
 	w /= (w.x + w.y + w.z);
 	vec3 p = wpos * tex_scale;
+	p.y -= tex_shift;
 
 	vec2 uvx = p.zy;
 	vec2 uvy = p.xz;
@@ -57,7 +61,7 @@ void fragment() {
 	vec3 col = q < 0.5 ? mix(col_dark.rgb, col_base.rgb, q * 2.0) : mix(col_base.rgb, col_light.rgb, q * 2.0 - 1.0);
 
 	// Leichte waagerechte Bänder, damit man an der Wand die Schichtung sieht
-	float band = sin(wpos.y * 2.3 + sin(wpos.x * 0.9 + wpos.z * 0.7) * 1.2);
+	float band = sin(wpos.y * 2.3 - band_shift + sin(wpos.x * 0.9 + wpos.z * 0.7) * 1.2);
 	col *= 1.0 + strata * step(0.55, band) - strata * step(band, -0.7);
 	ALBEDO = col;
 	ROUGHNESS = roughness_value;

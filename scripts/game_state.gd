@@ -10,38 +10,67 @@ const KG_PER_M := 10.0      # so viel Aushub wiegt ein Meter Loch
 const EARTH_PATH := 12738000.0
 const SAVE_PATH := "user://spielstand.json"
 
-# Schichten von oben nach unten. "to" = Ende der Schicht in m.
-var LAYERS: Array = [
-	{"name": "Mutterboden", "to": 1.0, "hard": 1.0, "price": 1.0, "base": Color("#4b3322"), "spot": Color("#6e4c31")},
-	{"name": "Lehm & Kies", "to": 30.0, "hard": 1.5, "price": 1.5, "base": Color("#8a6943"), "spot": Color("#b9a184")},
-	{"name": "Sandstein", "to": 800.0, "hard": 2.5, "price": 3.0, "base": Color("#c49a62"), "spot": Color("#e3c08a")},
-	{"name": "Granit", "to": 1.0e9, "hard": 4.0, "price": 5.0, "base": Color("#8d8782"), "spot": Color("#e9e4dc")},
-]
+const SAVE_VERSION := 2        # 1 = bis Paket 9, 2 = mit Kapitel und Basis
 
-# Ausrüstung in Kapitel 1 (Garten). Stufe 0 besitzt man von Anfang an.
-var TRACKS: Dictionary = {
-	"tool": {"label": "Werkzeug", "unit": "Klickkraft ×%s", "tiers": [
-		{"name": "Kinderschaufel", "v": 1.0},
-		{"name": "Spaten", "ad": "Erwachsen graben. Mit Trittkante.", "cost": 25, "v": 3.0},
-		{"name": "Spitzhacke", "ad": "Für Boden, der Widerworte gibt.", "cost": 220, "v": 7.5},
-		{"name": "Presslufthammer", "ad": "Mittagsruhe beachten: 13 bis 15 Uhr.", "cost": 1200, "v": 15.0}]},
-	"cap": {"label": "Behälter", "unit": "%s kg pro Gang", "tiers": [
-		{"name": "Kindereimer", "v": 20.0},
-		{"name": "Zinkeimer", "ad": "Klappert. Das muss so.", "cost": 40, "v": 40.0},
-		{"name": "Schubkarre", "ad": "Das Rad dreht sich in fast jede Richtung.", "cost": 180, "v": 100.0},
-		{"name": "Big Bag", "ad": "Heißt übersetzt auch nur großer Beutel.", "cost": 700, "v": 300.0},
-		{"name": "Förderkorb", "ad": "Bitte nicht selbst einsteigen.", "cost": 2500, "v": 1000.0}]},
-	"lamp": {"label": "Lampe", "unit": "%s s Licht", "tiers": [
-		{"name": "Taschenlampe", "v": 60.0},
-		{"name": "Stirnlampe", "ad": "Blendet zuverlässig jeden, mit dem du redest.", "cost": 70, "v": 150.0},
-		{"name": "Grubenlampe", "ad": "Vom Opa. Riecht auch so.", "cost": 400, "v": 300.0},
-		{"name": "Akku-Strahler", "ad": "Die Fledermäuse haben sich beschwert.", "cost": 1500, "v": 900.0}]},
-	"climb": {"label": "Aufstieg", "unit": "%s m/s hoch", "tiers": [
-		{"name": "Holzleiter", "v": 1.0},
-		{"name": "Kletterhandschuhe", "ad": "Eine Nummer zu klein, dafür reduziert.", "cost": 90, "v": 1.8},
-		{"name": "Seilwinde", "ad": "Zieht dich hoch. Meistens am Kragen.", "cost": 450, "v": 4.0},
-		{"name": "Bauaufzug", "ad": "TÜV bis letzten März.", "cost": 2000, "v": 10.0}]},
-}
+# ---------- Kapitel ----------
+# Jedes Kapitel ist eine Datei mit Daten. Schichten und Meilensteine gehören zur Erde und
+# gelten durchgehend, alles andere wechselt mit dem Kapitel.
+const CHAPTERS := [preload("res://scripts/chapter_1.gd")]
+var chapter := 0
+var ch: Dictionary = {}        # Daten des aktuellen Kapitels
+var base_depth := 0.0          # Tiefe der Basis: Garten 0 m, später das Bohrlager
+var LAYERS: Array = []
+var MILESTONES: Array = []
+var TRACKS: Dictionary = {}
+var MODS: Array = []
+var HELPERS: Array = []
+var EXTRAS: Array = []
+var QUESTS: Array = []
+
+# Nullpunkt der Spielwelt als Tiefe in m. Godot rechnet Positionen nur auf etwa sieben
+# Stellen genau, bei 35 km wären das sichtbare 4 mm. Deshalb bleibt der Spieler immer nahe
+# am Nullpunkt, und nur main.gd verschiebt ihn. Höhe in der Welt = world_y(Tiefe).
+var origin := 0.0
+
+
+func world_y(d: float) -> float:
+	return origin - d
+
+
+## Wie tief liegt der Punkt unter der Basis?
+func below_base(d: float) -> float:
+	return maxf(0.0, d - base_depth)
+
+
+func set_chapter(i: int) -> void:
+	chapter = clampi(i, 0, CHAPTERS.size() - 1)
+	ch = CHAPTERS[chapter].DATA
+	TRACKS = ch["tracks"]
+	MODS = ch["mods"]
+	HELPERS = ch["helpers"]
+	EXTRAS = ch["extras"]
+	QUESTS = ch["quests"]
+
+
+## Hängt Schichten und Meilensteine aller Kapitel aneinander und legt für jede
+## Ausrüstung und jeden Helfer einen Zähler an.
+func _setup_chapters() -> void:
+	for c in CHAPTERS:
+		LAYERS.append_array(c.DATA["layers"])
+		MILESTONES.append_array(c.DATA["milestones"])
+	set_chapter(0)
+	_reset_counters()
+
+
+func _reset_counters() -> void:
+	lv = {}
+	n = {}
+	for c in CHAPTERS:
+		for k in c.DATA["tracks"].keys():
+			lv[k] = 0
+		for h in c.DATA["helpers"]:
+			n[h["id"]] = 0
+
 
 # ---------- Spielstand ----------
 var depth := 0.0
@@ -50,7 +79,7 @@ var total_eur := 0.0
 var load_kg := 0.0
 var load_val := 0.0
 var batt := 60.0
-var lv: Dictionary = {"tool": 0, "cap": 0, "lamp": 0, "climb": 0}
+var lv: Dictionary = {}     # Ausrüstung aller Kapitel -> Stufe
 var trips := 0
 var sold_kg := 0.0
 var streak := 0          # Gänge in Folge ohne Ohnmacht
@@ -58,66 +87,18 @@ var best_trip := 0.0
 
 # Gang-Karte: jeder Gang hat einen eigenen Dreh (wird nicht gespeichert)
 var mod: Dictionary = {}
-var MODS: Array = [
-	{"id": "soft", "name": "Weicher Boden", "desc": "Graben ×1,5"},
-	{"id": "lamp", "name": "Frische Batterien", "desc": "Lampe +30 %"},
-	{"id": "combo", "name": "Rhythmus im Blut", "desc": "Der Takt baut sich doppelt so schnell auf"},
-	{"id": "gold", "name": "Goldene Stunde", "desc": "Eine Goldader nach 10 Sekunden"},
-	{"id": "crit", "name": "Glückspilz", "desc": "Glückstreffer doppelt so oft"},
-	{"id": "finds", "name": "Fundreiche Schicht", "desc": "Doppelt so viele Klumpen"},
-	{"id": "mole", "name": "Maulwurf-Party", "desc": "Alle Helfer ×3"},
-]
 
 # ---------- Helfer ----------
-# Sie graben selbstständig und bringen ihren Aushub selbst hoch.
-var HELPERS: Array = [
-	{"id": "mole", "name": "Maulwurf", "rate": 0.01, "cost": 15, "growth": 1.35, "desc": "Gräbt ganztags mit. Steuerlich schwierig."},
-	{"id": "kid", "name": "Nachbarskind", "rate": 0.04, "cost": 80, "growth": 1.35, "desc": "Gräbt neben dir. Wird mit Eis bezahlt."},
-]
-var EXTRAS: Array = [
-	{"id": "coffee", "name": "Kaffeemaschine", "cost": 300, "desc": "Alle Helfer graben 1,5× so schnell. Die Kinder kriegen Kakao."},
-]
-var n: Dictionary = {"mole": 0, "kid": 0}
+var n: Dictionary = {}      # Helfer aller Kapitel -> Anzahl
 var ex: Dictionary = {}
 
 # ---------- Aufträge ----------
 var best_mult := 1.0
 var best_load := 0.0
 var q_done: Dictionary = {}
-var QUESTS: Array = [
-	{"id": "d1", "t": "Grab 1 m tief", "r": 15},
-	{"id": "trip", "t": "Bring den ersten Eimer hoch", "r": 15},
-	{"id": "spade", "t": "Kauf einen Spaten", "r": 20},
-	{"id": "finds3", "t": "Sammle 3 Klumpen", "r": 30},
-	{"id": "takt2", "t": "Schaffe einen Takt von ×2", "r": 40},
-	{"id": "d10", "t": "Erreiche 10 m Tiefe", "r": 60},
-	{"id": "kid", "t": "Heuere ein Nachbarskind an", "r": 50},
-	{"id": "load40", "t": "Bring 40 kg auf einmal hoch", "r": 80},
-	{"id": "rare", "t": "Finde etwas Seltenes", "r": 80},
-	{"id": "d30", "t": "Erreiche 30 m: Sandstein", "r": 150},
-	{"id": "winch", "t": "Kauf die Seilwinde", "r": 150},
-	{"id": "epic", "t": "Finde etwas Episches", "r": 250},
-	{"id": "book5", "t": "Klebe 5 Bilder ins Album", "r": 300},
-	{"id": "d100", "t": "Erreiche 100 m Tiefe", "r": 400},
-]
 
 # ---------- Meilensteine ----------
-const GAUGE_MAX := 800.0   # Tiefenleiste in Kapitel 1 reicht bis zum Granit
 var ms := 0                # nächster noch nicht erreichter Meilenstein
-# name = Eintrag auf der Tiefenleiste und als Schild an der Wand
-var MILESTONES: Array = [
-	{"d": 0.4, "t": "Eine Wurzel. Der Apfelbaum tut so, als wäre nichts."},
-	{"d": 1.0, "name": "Rasen durch", "t": "Ein Meter. Der Rasenmäher hat ab heute frei."},
-	{"d": 5.0, "name": "Haushoch", "t": "So tief, wie das Haus hoch ist. Das Haus wirkt beleidigt."},
-	{"d": 12.0, "name": "Grundwasser", "t": "Grundwasser. Deine Socken hängen schon auf der Leine.", "sound": "splash"},
-	{"d": 20.0, "t": "Schau mal nach oben. Da warst du heute früh noch.", "big": true},
-	{"d": 30.0, "name": "Sandstein", "t": "Sandstein. Hier liegen die richtig alten Sachen.", "big": true},
-	{"d": 93.0, "name": "Freiheitsstatue", "t": "Die Freiheitsstatue passt samt Sockel ins Loch."},
-	{"d": 157.0, "name": "Kölner Dom", "t": "Tiefer als der Kölner Dom hoch ist. Und schneller fertig."},
-	{"d": 330.0, "name": "Eiffelturm", "t": "Der Eiffelturm passt jetzt kopfüber ins Loch."},
-	{"d": 352.0, "name": "Mond", "t": "Der Ausgang über dir ist jetzt kleiner als der Vollmond am Himmel.", "big": true},
-	{"d": 800.0, "name": "Granit", "t": "Granit. Ab hier wird es richtig hart.", "big": true},
-]
 
 func check_milestones() -> void:
 	while ms < MILESTONES.size() and depth >= float(MILESTONES[ms]["d"]):
@@ -344,6 +325,7 @@ var sonar: Dictionary = {}     # aktuelles Echolot-Ziel: {"d": Tiefe, "k": Art}
 
 func _ready() -> void:
 	_setup_input()
+	_setup_chapters()
 	batt = lamp_max()
 
 
@@ -362,14 +344,24 @@ func capture_mouse(on: bool) -> void:
 func tier(k: String) -> float:
 	return float(TRACKS[k]["tiers"][lv[k]]["v"])
 
+## Wert der Ausrüstung, die in diesem Kapitel die Aufgabe hat (power, cap, light, travel).
+func role(r: String) -> float:
+	return tier(ch["roles"][r])
+
+func role_lv(r: String) -> int:
+	return lv[ch["roles"][r]]
+
+func power() -> float:
+	return role("power")
+
 func cap_kg() -> float:
-	return tier("cap")
+	return role("cap")
 
 func lamp_max() -> float:
-	return tier("lamp")
+	return role("light")
 
 func climb_v() -> float:
-	return tier("climb")
+	return role("travel")
 
 func layer_idx(d: float) -> int:
 	for i in LAYERS.size():
@@ -413,7 +405,7 @@ func buy(k: String) -> bool:
 		return false
 	eur -= float(n["cost"])
 	lv[k] += 1
-	if k == "lamp":
+	if k == ch["roles"]["light"]:
 		batt = lamp_max()
 	toast.emit(tr("%s gekauft!") % tr(n["name"]), "big")
 	Sfx.play("buy")
@@ -615,10 +607,11 @@ func reveal(id: String) -> Dictionary:
 	return {"F": F, "val": val, "first": first}
 
 ## Wie gut reicht das Licht für den Rückweg? Bewusst unscharf, ohne Sekunden.
-func return_zone(player_y: float, at_base: bool) -> String:
+## way = Meter bis zur Basis
+func return_zone(way: float, at_base: bool) -> String:
 	if at_base:
 		return "bereit"
-	var need := maxf(0.0, -player_y) / climb_v()
+	var need := maxf(0.0, way) / climb_v()
 	var margin := batt - need
 	if margin > need * 0.8 + 10.0:
 		return "sicher"
@@ -628,8 +621,14 @@ func return_zone(player_y: float, at_base: bool) -> String:
 
 
 # ---------- Speichern ----------
+# Spielstand stammt aus einer neueren Version des Spiels: nicht überschreiben
+var save_locked := false
+
 func save_game() -> void:
+	if save_locked:
+		return
 	var data := {
+		"v": SAVE_VERSION, "ch": chapter, "base": base_depth,
 		"depth": depth, "eur": eur, "total_eur": total_eur, "load_kg": load_kg, "load_val": load_val,
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
@@ -649,6 +648,15 @@ func load_game() -> bool:
 	var data = JSON.parse_string(f.get_as_text())
 	if typeof(data) != TYPE_DICTIONARY:
 		return false
+	var version := int(data.get("v", 1))
+	if version > SAVE_VERSION:
+		save_locked = true
+		push_warning("Spielstand Version %d ist neuer als das Spiel, er bleibt unangetastet." % version)
+		return false
+	if version < SAVE_VERSION:
+		_migrate(data, version)
+	set_chapter(int(data.get("ch", 0)))
+	base_depth = float(data.get("base", 0.0))
 	depth = float(data.get("depth", 0.0))
 	eur = float(data.get("eur", 0.0))
 	total_eur = float(data.get("total_eur", 0.0))
@@ -685,14 +693,27 @@ func load_game() -> bool:
 	batt = lamp_max()
 	return true
 
+## Hebt einen alten Spielstand auf die aktuelle Version. Vorher wird er einmal gesichert.
+func _migrate(data: Dictionary, from: int) -> void:
+	var backup := SAVE_PATH.replace(".json", "_v%d.json" % from)
+	if not FileAccess.file_exists(backup):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(SAVE_PATH), ProjectSettings.globalize_path(backup))
+	if from < 2:
+		# Vor Kapitel 2 gab es nur den Garten, egal wie tief das Loch schon war
+		data["ch"] = 0
+		data["base"] = 0.0
+
+
 func reset_game() -> void:
+	save_locked = false
+	set_chapter(0)
+	base_depth = ch["base"]
+	origin = 0.0
 	depth = 0.0; eur = 0.0; total_eur = 0.0; load_kg = 0.0; load_val = 0.0
 	trips = 0; sold_kg = 0.0; streak = 0; best_trip = 0.0; mod = {}
 	bag = []; book = {}; found_total = 0; best_rarity = -1; sonar = {}
-	n = {"mole": 0, "kid": 0}; ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
+	_reset_counters(); ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
 	flags = {}; enc = {}; ms = 0
-	for k in lv.keys():
-		lv[k] = 0
 	batt = lamp_max()
 	save_game()
 

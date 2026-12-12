@@ -31,7 +31,9 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | Datei | Inhalt |
 | --- | --- |
 | `scripts/game_state.gd` | Spielregeln, Werte und Spielstand. Als Autoload `Game` überall erreichbar. |
-| `scripts/main.gd` | Baut die Welt auf und führt die Spielschleife aus. |
+| `scripts/chapter_1.gd` | Daten von Kapitel 1: Schichten, Ausrüstung, Helfer, Gang-Karten, Aufträge, Meilensteine. |
+| `scripts/main.gd` | Führt die Spielschleife aus: graben, Klumpen, Helfer, Lampe, Verkaufen. |
+| `scripts/garden.gd` | Die Basis von Kapitel 1: Garten, Haus, Tafeln, Figuren, Zwerge, Seilwinde. |
 | `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle und Leiter. |
 | `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern. |
 | `scripts/hud.gd` | Anzeige: Pappschild mit Tiefe und Kasse, Auftragszettel, Haftzettel und Kassenbons. |
@@ -56,7 +58,15 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `tools/musik.mjs` | Erzeugt die Musikspuren neu (braucht Node und ffmpeg): `node tools/musik.mjs` |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
 
+### Kapitel, Basis und große Tiefen
+
+- **Kapitel:** Ein neues Kapitel ist eine Datei wie `chapter_1.gd`, eingetragen in `Game.CHAPTERS`. `Game` liefert immer die Werte des aktuellen Kapitels. Schichten und Meilensteine gelten durchgehend über alle Kapitel.
+- **Basis:** Der Ort, an den man nach jedem Gang zurückkommt. Im Code heißt der Zustand `"base"`, nicht „oben“. Entfernungen misst man mit `player.below_base()`. Was eine Basis können muss, steht oben in `garden.gd`.
+- **Tiefe:** Die echte Tiefe steht in `Game.depth` und `player.depth_m`. `position.y` ist nur die Höhe in der Spielwelt, und deren Nullpunkt wandert mit. Deshalb immer `Game.world_y(tiefe)` benutzen, nie `-tiefe`.
+
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
+
+Der Spielstand hat eine Versionsnummer. Ändert sich sein Aufbau, `SAVE_VERSION` erhöhen und in `_migrate()` ergänzen. Vor dem Umwandeln legt das Spiel eine Sicherung an (`spielstand_v1.json`).
 
 Sprache und Lautstärke liegen getrennt davon in `user://einstellungen.cfg`.
 
@@ -101,7 +111,11 @@ Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ände
 
 **Nachtrag Geräusche (fertig):** Echte Aufnahmen für Graben, Presslufthammer, Geröll, Leiter, Eimer, Kasse, Münzen, Papier, Stempel, Vögel und Tropfen. Ab Sandstein kratzt die Schaufel am Stein.
 
-Damit ist Kapitel 1 vollständig. Als Nächstes Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
+Damit ist Kapitel 1 vollständig.
+
+**Paket 10 (fertig):** Fundament für Kapitel 2. Kapitel als Daten, Basis statt fest eingebautem Garten, Garten in eigener Datei, ruhiges Bild bis 35 km Tiefe, Spielstand mit Versionsnummer. Beim Spielen ändert sich nichts.
+
+Als Nächstes Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
 
 ## Fremde Inhalte
 

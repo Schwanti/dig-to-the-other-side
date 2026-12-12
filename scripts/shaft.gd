@@ -8,13 +8,16 @@ const Craft := preload("res://scripts/craft.gd")
 const Paper := preload("res://scripts/paper.gd")
 const RUNG_STEP := 0.33
 const LADDER_TOP := 1.2
+const VIEW := 1500.0        # so weit oben und unten werden Wand und Holme gezeichnet
+const RUNG_VIEW := 500.0    # Sprossen, weiter weg sind sie kleiner als ein Bildpunkt
 
 var walls: Array[MeshInstance3D] = []
 var layer_mats: Array[Material] = []
 var floor_mesh: MeshInstance3D
 var rails: Array[MeshInstance3D] = []
 var rungs: MultiMeshInstance3D
-var rung_count := -1
+var rung_from := -1            # erste Sprosse im gezeichneten Abschnitt
+var things: Node3D             # Schilder und Kuriositäten, hängen an der echten Tiefe
 
 # Tiefenschilder an der Wand neben der Leiter, Wahrzeichen gegenüber
 const MARK_DEPTHS := [1, 2, 3, 5, 7, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500, 600, 700, 800]
@@ -47,6 +50,8 @@ var landmark_labels: Array = []   # [Label3D, Meilenstein], für den Sprachwechs
 
 
 func _ready() -> void:
+	things = Node3D.new()
+	add_child(things)
 	for i in Game.LAYERS.size():
 		var mat := _rock_material(Game.LAYERS[i], i)
 		layer_mats.append(mat)
@@ -113,11 +118,18 @@ func _build_ladder() -> void:
 	add_child(rungs)
 
 
-## Passt Wände, Sohle und Leiter an die aktuelle Tiefe an.
-func update_depth(d: float) -> void:
-	var bottom := d + 0.02
+func origin_changed() -> void:
+	things.position.y = Game.world_y(0.0)
+	rung_from = -1
+
+
+## Passt Wände, Sohle und Leiter an die Tiefe an. Gezeichnet wird nur, was der Spieler
+## von seiner Tiefe eye aus sehen kann.
+func update_depth(d: float, eye: float) -> void:
+	var top := maxf(0.0, eye - VIEW)
+	var bottom := minf(d + 0.02, eye + VIEW)
 	for i in walls.size():
-		var a := Game.layer_from(i)
+		var a := maxf(Game.layer_from(i), top)
 		var b := minf(float(Game.LAYERS[i]["to"]), bottom)
 		var wall := walls[i]
 		if b <= a + 0.0001:
@@ -125,10 +137,10 @@ func update_depth(d: float) -> void:
 			continue
 		wall.visible = true
 		wall.scale = Vector3(1.0, b - a, 1.0)
-		wall.position.y = -(a + b) / 2.0
-	floor_mesh.position.y = -d - 0.05
+		wall.position.y = Game.world_y((a + b) / 2.0)
+	floor_mesh.position.y = Game.world_y(minf(d, eye + VIEW)) - 0.05
 	floor_mesh.material_override = layer_mats[Game.layer_idx(maxf(0.0, d - 0.000001))]
-	_update_ladder(d)
+	_update_ladder(d, eye)
 	_update_signs(d)
 
 
@@ -216,25 +228,25 @@ func _notification(what: int) -> void:
 func _place_on_wall(node: Node3D, angle: float, y: float, inset: float) -> void:
 	node.position = Vector3(cos(angle) * (Game.R - inset), y, sin(angle) * (Game.R - inset))
 	node.rotation.y = atan2(-cos(angle), -sin(angle))
-	add_child(node)
+	things.add_child(node)
 
 
-func _update_ladder(d: float) -> void:
-	var h := d + LADDER_TOP
+func _update_ladder(d: float, eye: float) -> void:
+	var top := maxf(-LADDER_TOP, eye - VIEW)
+	var bottom := minf(d, eye + VIEW)
 	for rail in rails:
-		rail.scale = Vector3(1.0, h, 1.0)
-		rail.position.y = LADDER_TOP - h / 2.0
-	var n := int(h / RUNG_STEP)
-	if n == rung_count:
-		return
-	rung_count = n
+		rail.scale = Vector3(1.0, maxf(0.01, bottom - top), 1.0)
+		rail.position.y = Game.world_y((top + bottom) / 2.0)
+	# Sprossen: ein Abschnitt um den Spieler, der in großen Schritten mitwandert. Beim
+	# Graben wird nur eine Sprosse mehr eingeblendet, statt alle neu zu setzen.
+	var per_side := int(RUNG_VIEW / RUNG_STEP)
+	var at := int((eye + LADDER_TOP) / RUNG_STEP)
+	var from := maxi(0, snappedi(at, per_side / 2) - per_side - per_side / 2)
 	var mm := rungs.multimesh
-	mm.instance_count = n
-	for j in n:
-		mm.set_instance_transform(j, Transform3D(Basis(), Vector3(Game.R - 0.08, LADDER_TOP - 0.15 - j * RUNG_STEP, 0)))
-
-
-func set_ladder_visible(v: bool) -> void:
-	for rail in rails:
-		rail.visible = v
-	rungs.visible = v
+	if from != rung_from:
+		rung_from = from
+		mm.instance_count = per_side * 3
+		rungs.position.y = Game.world_y(from * RUNG_STEP - LADDER_TOP + 0.15)
+		for j in mm.instance_count:
+			mm.set_instance_transform(j, Transform3D(Basis(), Vector3(Game.R - 0.08, -j * RUNG_STEP, 0)))
+	mm.visible_instance_count = clampi(int((d + LADDER_TOP) / RUNG_STEP) - from, 0, mm.instance_count)

@@ -227,6 +227,7 @@ const TEXTS := {
 	"Die Lampe wird schwach!": "The lamp is getting dim!",
 	"%d Klumpen sind beim Rausziehen verloren gegangen.": "Clumps lost while you were being pulled out: %d",
 	"Deine Serie von %d Gängen ist gerissen.": "Your streak of %d trips is broken.",
+	"Dein Spielstand ist aus einer neueren Version. Er bleibt unberührt, gespeichert wird nicht.": "Your save is from a newer version. It stays untouched, and nothing gets saved.",
 	"Geh zur Werkbank neben dem Schuppen.": "Go to the workbench next to the shed.",
 	"Die Werkbank steht oben im Garten. Mit F geht es die Leiter hoch.": "The workbench is up in the garden. Press F to climb the ladder.",
 	"F  Eimer voll. Hochklettern und verkaufen!": "F  Bucket full. Climb up and sell!",

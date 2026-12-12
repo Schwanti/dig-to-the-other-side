@@ -1,71 +1,89 @@
 extends CanvasLayer
-## Werkbank im Garten: Ausrüstung kaufen. Öffnet sich mit E in der Nähe der Werkbank.
+## Werkbank: links der Prospekt vom Baumarkt (Ausrüstung kaufen), rechts das Sammelalbum.
+## Öffnet sich mit E in der Nähe der Werkbank.
 
 signal closed
 
-var list: VBoxContainer
+const Paper := preload("res://scripts/paper.gd")
+const Doodle := preload("res://scripts/doodle.gd")
+const CARD := Vector2(346, 132)
+
+var sheet: HBoxContainer
+var grid: GridContainer
 var money_l: Label
 var book_title: Label
 var book_grid: GridContainer
+var fact_l: Label
 
 
 func _ready() -> void:
 	layer = 10
 	visible = false
 	var dim := ColorRect.new()
-	dim.color = Color(0.04, 0.03, 0.02, 0.7)
+	dim.color = Color(0.1, 0.07, 0.04, 0.5)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(620, 0)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#211913")
-	sb.border_color = Color("#3d2f25")
-	sb.set_border_width_all(1)
-	sb.set_corner_radius_all(14)
-	sb.content_margin_left = 22
-	sb.content_margin_right = 22
-	sb.content_margin_top = 18
-	sb.content_margin_bottom = 18
-	panel.add_theme_stylebox_override("panel", sb)
-	center.add_child(panel)
+	sheet = HBoxContainer.new()
+	sheet.add_theme_constant_override("separation", 14)
+	add_child(sheet)
+
+	# Prospekt
+	var v := _page("papier", Color("#fdf3cf"))
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 14)
+	v.add_child(head)
+	var names := VBoxContainer.new()
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	names.add_theme_constant_override("separation", -4)
+	head.add_child(names)
+	Paper.label(names, "BAUMARKT KUHLE", 34, Paper.RED, Paper.FAT)
+	Paper.label(names, "Alles für unten. Parkplätze oben.", 20)
+	var purse := VBoxContainer.new()
+	purse.add_theme_constant_override("separation", -4)
+	head.add_child(purse)
+	Paper.label(purse, "In deiner Kasse:", 17, Paper.FADED)
+	money_l = Paper.label(purse, "", 28, Paper.GREEN, Paper.FAT)
+	grid = GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	v.add_child(grid)
+	Paper.label(v, "Preise inkl. MwSt. Umtausch nur mit Kassenbon und sauberen Schuhen.", 15, Paper.FADED)
+
+	# Album
+	var b := _page("papier", Color("#dfe7dc"))
+	book_title = Paper.label(b, "", 24, Paper.INK, Paper.FAT)
+	book_grid = GridContainer.new()
+	book_grid.columns = 3
+	book_grid.add_theme_constant_override("h_separation", 8)
+	book_grid.add_theme_constant_override("v_separation", 8)
+	b.add_child(book_grid)
+	fact_l = Paper.wrap(Paper.label(b, "", 19, Paper.PEN), 396)
+	fact_l.custom_minimum_size.y = 54
+	var close := Paper.button(b, "Zurück ans Loch  (E)", 20, "knopf", null, Paper.FAT)
+	close.custom_minimum_size = Vector2(0, 54)
+	close.pressed.connect(close_ui)
+
+
+func _page(kind: String, fill: Color) -> VBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", Paper.box(kind, 22.0, fill))
+	sheet.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
-	panel.add_child(v)
-	var title := Label.new()
-	title.text = "WERKBANK"
-	title.add_theme_font_size_override("font_size", 26)
-	title.add_theme_color_override("font_color", Color("#a99686"))
-	v.add_child(title)
-	money_l = Label.new()
-	money_l.add_theme_font_size_override("font_size", 28)
-	money_l.add_theme_color_override("font_color", Color("#a8d672"))
-	v.add_child(money_l)
-	list = VBoxContainer.new()
-	list.add_theme_constant_override("separation", 8)
-	v.add_child(list)
-	book_title = Label.new()
-	book_title.add_theme_font_size_override("font_size", 18)
-	book_title.add_theme_color_override("font_color", Color("#a99686"))
-	v.add_child(book_title)
-	book_grid = GridContainer.new()
-	book_grid.columns = 5
-	book_grid.add_theme_constant_override("h_separation", 6)
-	book_grid.add_theme_constant_override("v_separation", 6)
-	v.add_child(book_grid)
-	var close := Button.new()
-	close.text = "Weiter graben  (E)"
-	close.custom_minimum_size = Vector2(0, 44)
-	close.pressed.connect(close_ui)
-	v.add_child(close)
+	p.add_child(v)
+	return v
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		Paper.fit(sheet)
 
 
 func open() -> void:
 	visible = true
 	Game.capture_mouse(false)
+	Sfx.play("card")
 	_rebuild()
 
 
@@ -75,84 +93,116 @@ func close_ui() -> void:
 	closed.emit()
 
 
-func _rebuild() -> void:
-	for c in list.get_children():
-		list.remove_child(c)
+func _clear(box: Node) -> void:
+	for c in box.get_children():
+		box.remove_child(c)
 		c.queue_free()
+
+
+func _rebuild() -> void:
+	_clear(grid)
 	_rebuild_book()
-	money_l.text = tr("Kasse:") + " " + Game.fmt_eur(Game.eur)
+	money_l.text = Game.fmt_eur(Game.eur)
 	for k in Game.TRACKS.keys():
 		var T: Dictionary = Game.TRACKS[k]
-		var cur: Dictionary = T["tiers"][Game.lv[k]]
 		var n := Game.next_tier(k)
-		var b := Button.new()
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.custom_minimum_size = Vector2(0, 52)
 		if n.is_empty():
-			b.text = tr("%s: %s  ·  höchste Stufe") % [tr(T["label"]), tr(cur["name"])]
-			b.disabled = true
+			var cur: Dictionary = T["tiers"][Game.lv[k]]
+			_card("%s%d" % [k, Game.lv[k]], cur["name"], "Hast du. Besser wird es nicht.", "", -1.0, Callable())
 		else:
-			var effect := tr(T["unit"]) % Game.fmt_num(float(n["v"]), 1)
-			b.text = "%s: %s  →  %s\n%s  ·  %s" % [tr(T["label"]), tr(cur["name"]), tr(n["name"]), effect, Game.fmt_eur(float(n["cost"]))]
-			b.disabled = Game.eur < float(n["cost"])
-			b.pressed.connect(_buy.bind(k))
-		list.add_child(b)
+			_card("%s%d" % [k, Game.lv[k] + 1], n["name"], n["ad"], tr(T["unit"]) % Game.fmt_num(float(n["v"]), 1), float(n["cost"]), _buy.bind(k))
 	# Helfer: mehrfach kaufbar, jeder weitere wird teurer
 	for h in Game.HELPERS:
-		var cost := Game.helper_cost(h)
-		var hb := Button.new()
-		hb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		hb.custom_minimum_size = Vector2(0, 52)
-		hb.text = tr("Helfer: %s") % tr(h["name"]) + "  ×%d\n%s  ·  %s" % [Game.n[h["id"]], tr(h["desc"]), Game.fmt_eur(cost)]
-		hb.disabled = Game.eur < cost
-		hb.pressed.connect(_buy_helper.bind(h))
-		list.add_child(hb)
+		_card(h["id"], h["name"], h["desc"], tr("Schon dabei: %d") % Game.n[h["id"]], Game.helper_cost(h), _buy_helper.bind(h))
 	for e in Game.EXTRAS:
-		if Game.ex.has(e["id"]):
-			continue
-		var eb := Button.new()
-		eb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		eb.custom_minimum_size = Vector2(0, 52)
-		eb.text = tr("Extra: %s") % tr(e["name"]) + "\n%s  ·  %s" % [tr(e["desc"]), Game.fmt_eur(float(e["cost"]))]
-		eb.disabled = Game.eur < float(e["cost"])
-		eb.pressed.connect(_buy_extra.bind(e))
-		list.add_child(eb)
+		var has := Game.ex.has(e["id"])
+		_card(e["id"], e["name"], "Läuft. Riecht man bis zum Gartenzaun." if has else e["desc"], "", -1.0 if has else float(e["cost"]), _buy_extra.bind(e))
+	_card("kiesel", "Sand, gebraucht", "1 kg, aus erster Hand. Leider nur bis gestern im Angebot.", "", -2.0, Callable())
 
 
-## Sammelbuch: gefundene Stücke mit Anzahl, unbekannte als ???
+## Ein Angebot. cost: -1 = schon gekauft, -2 = ausverkauft.
+func _card(icon: String, title: String, ad: String, effect: String, cost: float, buy: Callable) -> void:
+	var can := cost >= 0.0 and Game.eur >= cost
+	var b := Paper.button(grid, "", 18, "stift")
+	b.custom_minimum_size = CARD
+	b.disabled = not can
+	if can:
+		b.pressed.connect(buy)
+	var m := MarginContainer.new()
+	m.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + side, 10)
+	b.add_child(m)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	m.add_child(h)
+	Doodle.make(icon, 78, h)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", -1)
+	h.add_child(v)
+	Paper.label(v, title, 17, Paper.INK, Paper.FAT)
+	Paper.wrap(Paper.label(v, ad, 17, Color("#55493a")), 156 if cost >= 0.0 else 226).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if effect != "":
+		Paper.label(v, effect, 18, Paper.PEN)
+
+	if cost >= 0.0:
+		# Preisstern unten rechts
+		var star := Doodle.make("stern", 88, b)
+		star.tone = Color("#f2c21f") if can else Color("#c9bfa8")
+		star.set_deferred("size", Vector2(88, 88))
+		star.position = CARD - Vector2(92, 98)
+		var price := Game.fmt_eur(cost)
+		var pl := Paper.label(star, price, 19 if price.length() < 6 else (16 if price.length() < 8 else 12), Paper.RED if can else Color("#6b6050"), Paper.FAT)
+		pl.custom_minimum_size = Vector2(88, 88)
+		pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		pl.pivot_offset = Vector2(44, 44)
+		pl.rotation = -0.14
+	elif cost < -1.5:
+		var sold := Paper.label(b, "AUSVERKAUFT", 20, Paper.RED, Paper.FAT)
+		sold.position = Vector2(140, 88)
+		sold.rotation = -0.1
+	for c in b.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## Sammelalbum: eingeklebte Bilder mit Anzahl, fehlende als blasser Umriss.
 func _rebuild_book() -> void:
-	for c in book_grid.get_children():
-		book_grid.remove_child(c)
-		c.queue_free()
-	book_title.text = tr("SAMMELBUCH  %d / %d") % [Game.book.size(), Game.FINDS.size()]
+	_clear(book_grid)
+	book_title.text = tr("Mein Album, %d von %d") % [Game.book.size(), Game.FINDS.size()]
+	fact_l.text = "Zeig mit der Maus auf ein Bild."
+	var i := 0
 	for F in Game.FINDS:
+		i += 1
 		var rarity: Dictionary = Game.RARITY[F["r"]]
-		var cell := PanelContainer.new()
-		cell.custom_minimum_size = Vector2(112, 54)
-		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color("#2b2119")
-		sb.set_border_width_all(1)
-		sb.set_corner_radius_all(8)
-		sb.content_margin_left = 6
-		sb.content_margin_right = 6
-		var l := Label.new()
-		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.add_theme_font_size_override("font_size", 12)
-		if Game.book.has(F["id"]):
-			sb.border_color = rarity["color"]
-			l.text = "%s\n× %d" % [tr(F["name"]), Game.book[F["id"]]]
-			l.add_theme_color_override("font_color", rarity["color"])
-		else:
-			sb.border_color = Color("#3d2f25")
-			l.text = "???"
-			l.tooltip_text = rarity["name"]
-			l.mouse_filter = Control.MOUSE_FILTER_STOP
-			l.add_theme_color_override("font_color", Color("#a99686"))
-		cell.add_theme_stylebox_override("panel", sb)
-		cell.add_child(l)
-		book_grid.add_child(cell)
+		var has := Game.book.has(F["id"])
+		_sticker(F["id"], tr(F["name"]) if has else tr("Nr. %d fehlt") % i, int(Game.book.get(F["id"], 0)), rarity["color"],
+			F["fact"] if has else tr("Seltenheit: %s. Liegt irgendwo da unten.") % tr(rarity["name"]))
+	if Game.flag("ringFound"):
+		_sticker("ring", tr("Krügers Ring"), 1, Color("#ffcf3f"), "Wieder am richtigen Finger. Das Bild durftest du behalten." if Game.flag("ringGiven") else "Gehört dir nicht. Bring ihn rüber.")
+
+
+func _sticker(icon: String, title: String, count: int, color: Color, fact: String) -> void:
+	var cell := PanelContainer.new()
+	cell.custom_minimum_size = Vector2(126, 118)
+	var sb := Paper.box("papier", 6.0, color.lerp(Color("#fffdf6"), 0.72) if count > 0 else Color("#d2dbcf"))
+	sb.shadow = count > 0
+	cell.add_theme_stylebox_override("panel", sb)
+	book_grid.add_child(cell)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.add_child(v)
+	var d := Doodle.make(icon, 66, v)
+	d.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	d.ghost = count == 0
+	d.rotation = 0.05 if book_grid.get_child_count() % 2 == 0 else -0.04
+	var l := Paper.label(v, title + (" ×%d" % count if count > 1 else ""), 15, Paper.INK if count > 0 else Paper.FADED)
+	Paper.wrap(l, 112).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cell.mouse_entered.connect(func(): fact_l.text = fact)
+	for c in [v, l]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _buy_helper(h: Dictionary) -> void:

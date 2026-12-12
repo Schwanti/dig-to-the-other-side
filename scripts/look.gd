@@ -10,8 +10,8 @@ const MODELS := "res://assets/models/"
 
 ## Farben für die Nature-Kit-Modelle: aus Türkis wird ein deutscher Garten
 const GARDEN_PALETTE := {
-	"grass": Color("#5f9a3c"),
-	"leafsGreen": Color("#4a8433"),
+	"grass": Color("#6f8f42"),
+	"leafsGreen": Color("#5a7c36"),
 	"leafsFall": Color("#e08a2e"),
 	"woodBark": Color("#6e4a2c"),
 	"woodInner": Color("#d9b98c"),
@@ -23,11 +23,48 @@ const GARDEN_PALETTE := {
 static var _avg_cache: Dictionary = {}
 
 
+static var _graded: Dictionary = {}
+
+
+## Die Bausätze teilen sich je eine Farbkarte mit Türkis und Lavendel. Hier wird daraus
+## Laubgrün und warmes Grau, damit alles aus demselben Garten kommt.
+static func _regrade(root: Node) -> void:
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null or mat.albedo_texture == null:
+				continue
+			var id := mat.albedo_texture.get_rid()
+			if not _graded.has(id):
+				var img := mat.albedo_texture.get_image()
+				if img.is_compressed():
+					img.decompress()
+				img.clear_mipmaps()
+				img.resize(256, 256, Image.INTERPOLATE_NEAREST)
+				for y in 256:
+					for x in 256:
+						var c := img.get_pixel(x, y)
+						if c.h > 0.36 and c.h < 0.53 and c.s > 0.15:
+							img.set_pixel(x, y, Color.from_hsv(0.24, c.s * 0.75, c.v * 0.72, c.a))
+						elif c.h >= 0.53 and c.h < 0.8:
+							img.set_pixel(x, y, Color.from_hsv(0.1, c.s * 0.3, c.v * 0.86, c.a))
+						elif c.s > 0.5:
+							img.set_pixel(x, y, Color.from_hsv(c.h, c.s * 0.82, c.v * 0.92, c.a))
+				var copy := mat.duplicate() as StandardMaterial3D
+				copy.albedo_texture = ImageTexture.create_from_image(img)
+				copy.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				_graded[id] = copy
+			m.set_surface_override_material(i, _graded[id])
+
+
 ## Lädt ein Modell, z. B. model("survival/tool-shovel", 3.0)
 static func model(path: String, scale := 1.0, palette: Dictionary = {}) -> Node3D:
 	var scene: PackedScene = load(MODELS + path + ".glb")
 	var n: Node3D = scene.instantiate()
 	n.scale = Vector3.ONE * scale
+	if not path.begins_with("nature/"):
+		_regrade(n)
 	if not palette.is_empty():
 		tint(n, palette)
 	return n

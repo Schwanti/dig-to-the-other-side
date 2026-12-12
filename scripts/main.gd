@@ -10,6 +10,8 @@ const DialogScript := preload("res://scripts/dialog_ui.gd")
 const GaugeScript := preload("res://scripts/gauge.gd")
 const MenuScript := preload("res://scripts/menu.gd")
 const Look := preload("res://scripts/look.gd")
+const Craft := preload("res://scripts/craft.gd")
+const Paper := preload("res://scripts/paper.gd")
 const TAFEL_POS := Vector3(0.0, 0.0, -3.8)
 
 const BENCH_POS := Vector3(4.6, 0.0, 2.6)
@@ -55,7 +57,7 @@ var kids: Node3D
 var mole_acc := 0.0
 var pile: MeshInstance3D
 var board_label: Label3D
-var hill_label: Label3D
+var hill_sign: Node3D
 var hill_obstacle: Array = []
 var quest_timer := 0.0
 # Begegnungen
@@ -65,6 +67,14 @@ var old_mole: Node3D
 # Fortschritt und Atmosphäre
 var tafel_gauge
 var menu
+var menu_cam: Camera3D
+# Gartenleben
+var gnomes: Array = []          # sichtbare Gartenzwerge
+var laundry: Node3D
+var newspaper: Node3D
+var small_talk := 0
+const GNOMES := [["angel", "#3c6fa8"], ["schaufel", "#5f8a3c"], ["fernglas", "#a8542f"], ["sonne", "#7a4f94"], ["helm", "#d98a1f"],
+	["laterne", "#3c6fa8"], ["schaufel", "#a8542f"], ["fernglas", "#5f8a3c"], ["helm", "#7a4f94"], ["sonne", "#3c6fa8"], ["laterne", "#a8542f"], ["angel", "#5f8a3c"]]
 var ambient_acc := 3.0
 # Erdbrocken mit Physik und Seilwinde
 var floor_body: StaticBody3D
@@ -77,6 +87,7 @@ var winch_phase := 0.0
 
 
 func _ready() -> void:
+	Paper.setup()
 	_build_environment()
 	player = PlayerScript.new()
 	add_child(player)
@@ -93,7 +104,7 @@ func _ready() -> void:
 	player.use_pressed.connect(_on_use)
 	player.arrived_surface.connect(_on_arrived_surface)
 	player.descend_started.connect(_on_descend)
-	bench_ui.closed.connect(func(): player.input_enabled = true)
+	bench_ui.closed.connect(_on_bench_closed)
 	_build_gold_disc()
 	_build_container_and_board()
 	_build_floor_body()
@@ -106,19 +117,36 @@ func _ready() -> void:
 	dialog.finished.connect(_on_dialog_finished)
 	_build_actors()
 	_build_tafel()
+	_build_garden_life()
 	menu = MenuScript.new()
 	add_child(menu)
+	menu.closed.connect(_on_menu_closed)
 
 	var loaded := Game.load_game() and Game.depth > 0.05
 	if loaded:
 		player.place_on_surface()
 	Music.set_place(maxf(0.0, -player.position.y) if loaded else 0.0, 1.0)
+	shaft.update_depth(Game.depth)
+	_update_board()
 	# Startbildschirm: das Spiel wartet, bis man auf Losgraben oder Weitergraben klickt
+	hud.visible = false
+	menu_cam.make_current()
 	menu.open_start(loaded)
+
+
+func _on_bench_closed() -> void:
+	player.input_enabled = true
+	hud.visible = true
+
+
+func _on_menu_closed() -> void:
+	hud.visible = true
+	player.cam.make_current()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and not bench_ui.visible:
+		hud.visible = false
 		menu.open_pause()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("mute"):
@@ -146,8 +174,9 @@ func _process(delta: float) -> void:
 	_update_helpers(delta)
 	_update_winch(delta)
 	_update_actors(delta)
+	_update_garden_life()
 	player.set_tool(Game.lv["tool"])
-	player.set_bucket(Game.load_kg / Game.cap_kg(), Game.current_layer()["spot"])
+	player.set_bucket(Game.load_kg / Game.cap_kg(), Game.current_layer()["base"])
 	floor_body.position.y = -Game.depth - 0.1
 	player.climb_locked = dialog.active
 	# Der alte Maulwurf meldet sich von selbst, unten im Loch
@@ -184,9 +213,9 @@ func _process(delta: float) -> void:
 		boosts.append(tr(Game.mod["name"]))
 	var sonar_text := ""
 	if not Game.sonar.is_empty():
-		sonar_text = tr("Echolot: %s · noch %s") % [tr(Game.sonar_kind()["name"]), Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
+		sonar_text = tr("Echolot: %s, noch %s") % [tr(Game.sonar_kind()["name"]), Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
 	hud.refresh(zone, p[0], p[1], {
-		"combo": combo, "combo_mult": _combo_mult(), "boosts": " · ".join(boosts),
+		"combo": combo, "combo_mult": _combo_mult(), "boosts": ", ".join(boosts),
 		"sonar": sonar_text, "aim_find": _aimed_find() >= 0, "bag": Game.bag.size(),
 		"quests": Game.quest_lines(), "helpers": Game.helper_rate(),
 		"player_depth": maxf(0.0, -player.position.y), "show_player": player.state != "bottom",
@@ -213,7 +242,7 @@ func _on_dig() -> void:
 		return
 	if player.state == "surface":
 		cooldown = 1.0
-		Game.toast.emit("Hier oben wird nicht gegraben. Mit F geht es die Leiter runter.", "")
+		Game.toast.emit("Nicht den schönen Rasen! Mit F geht es die Leiter runter.", "")
 		return
 	if player.state != "bottom":
 		return
@@ -534,7 +563,7 @@ func _collect(i: int) -> void:
 	Sfx.play("pick", 1.0 + r * 0.15)
 	if F.has("special"):
 		Game.flags["ringFound"] = true
-		Game.toast.emit("Herrn Krügers Ehering! Innen steht „H & K 1962“. Bring ihn ihm.", "gold")
+		Game.toast.emit("Herrn Krügers Ehering! Innen steht „H & K 1962“. Da wird jemand Augen machen.", "gold")
 	else:
 		Game.bag.append(F["id"])
 		Game.found_total += 1
@@ -605,21 +634,10 @@ func _update_helpers(delta: float) -> void:
 
 func _make_kid(i: int) -> Node3D:
 	var g := Node3D.new()
-	var shirt := Color(SHIRTS[i % SHIRTS.size()])
-	var parts := [
-		[_mesh_box(Vector3(0.22, 0.5, 0.18)), Color("#2f3b55"), Vector3(0, 0.25, 0)],
-		[_mesh_cyl(0.15, 0.13, 0.45), shirt, Vector3(0, 0.72, 0)],
-		[_mesh_sphere(0.13, false), Color("#f0c9a0"), Vector3(0, 1.08, 0)],
-		[_mesh_sphere(0.135, true), Color(SHIRTS[(i + 2) % SHIRTS.size()]), Vector3(0, 1.1, 0)],
-	]
-	for p in parts:
-		var mi := MeshInstance3D.new()
-		mi.mesh = p[0]
-		mi.material_override = _mat(p[1])
-		mi.position = p[2]
-		g.add_child(mi)
+	g.add_child(Craft.person({"shirt": SHIRTS[i % SHIRTS.size()], "pants": "#2f3b55", "skin": ["#f0c9a0", "#c98f64", "#8f5f41", "#f3d3b3"][i % 4],
+		"hat": SHIRTS[(i + 2) % SHIRTS.size()], "short": true, "shoes": "#d8503c", "smile": 0.25, "h": 0.68, "arms": [0.5, 0.9]}))
 	var arm := Node3D.new()
-	arm.position = Vector3(0, 0.85, 0.12)
+	arm.position = Vector3(0.12, 0.8, 0.2)
 	g.add_child(arm)
 	var stick := MeshInstance3D.new()
 	stick.mesh = _mesh_cyl(0.015, 0.015, 0.5)
@@ -671,23 +689,15 @@ func _mesh_sphere(radius: float, half: bool) -> SphereMesh:
 
 # ---------- Container und Auftragstafel ----------
 func _build_container_and_board() -> void:
-	var cont := Node3D.new()
+	var cont := Craft.skip()
 	cont.position = CONTAINER_POS
-	cont.rotation.y = 0.5
+	cont.rotation.y = 2.1
 	add_child(cont)
-	var yel := Color("#e0a21c")
-	for part in [
-		[Vector3(2.4, 0.08, 1.4), Vector3(0, 0.1, 0)],
-		[Vector3(2.4, 1.0, 0.08), Vector3(0, 0.55, 0.7)],
-		[Vector3(2.4, 1.0, 0.08), Vector3(0, 0.55, -0.7)],
-		[Vector3(0.08, 1.0, 1.4), Vector3(1.2, 0.55, 0)],
-		[Vector3(0.08, 1.0, 1.4), Vector3(-1.2, 0.55, 0)],
-	]:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _mesh_box(part[0])
-		mi.material_override = _mat(yel, 0.6)
-		mi.position = part[1]
-		cont.add_child(mi)
+	Craft.text3d(cont, "NUR ERDE!", 1.7, 0.23, Color("#33210f"), Vector3(0.0, 0.62, 0.745), Paper.FAT)
+	var note := Craft.sign_board("Wird abgeholt. Irgendwann.", Vector2(0.75, 0.34), 0.13, "pappe")
+	note.position = Vector3(0.55, 1.2, 0.78)
+	note.rotation.z = -0.07
+	cont.add_child(note)
 	# Der Aushubberg neben dem Garten: so viel Erde, wie aus dem Loch kam
 	pile = MeshInstance3D.new()
 	var cone := CylinderMesh.new()
@@ -700,16 +710,10 @@ func _build_container_and_board() -> void:
 	pile.material_override = Look.ground("dirt", Color("#4a3020"), Color("#71492d"), Color("#9c7450"), 0.6)
 	pile.position = HILL_POS
 	add_child(pile)
-	hill_label = Label3D.new()
-	hill_label.font_size = 64
-	hill_label.pixel_size = 0.008
-	hill_label.outline_size = 12
-	hill_label.modulate = Color("#e8c9a0")
-	hill_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	add_child(hill_label)
+	hill_sign = Craft.sign_board("", Vector2(1.6, 0.62), 0.2, "holz", 1.0)
+	add_child(hill_sign)
 	hill_obstacle = [HILL_POS, 1.0]
 	player.obstacles.append(hill_obstacle)
-	_sign("CONTAINER", CONTAINER_POS + Vector3(0, 1.7, 0), Color("#e0a21c"))
 
 
 ## Querschnitt-Tafel im Garten: die große Tiefenleiste mit der ganzen Erde,
@@ -747,6 +751,8 @@ func _build_tafel() -> void:
 	face.material_override = fm
 	face.position = Vector3(0, 1.8, 0.0)
 	t.add_child(face)
+	var back := Craft.text3d(t, "Das ist die Rückseite.\nVorne ist es spannender.", 1.6, 0.17, Color("#e9d3ac"), Vector3(0, 1.9, -0.075))
+	back.rotation.y = PI
 	player.obstacles.append([TAFEL_POS, 1.0])
 
 	# Auftragstafel, zum Loch gedreht
@@ -755,24 +761,33 @@ func _build_tafel() -> void:
 	board.rotation.y = atan2(-BOARD_POS.x, -BOARD_POS.z)
 	add_child(board)
 	for part in [
-		[Vector3(0.08, 1.9, 0.08), Color("#5e3f22"), Vector3(-0.8, 0.95, 0)],
-		[Vector3(0.08, 1.9, 0.08), Color("#5e3f22"), Vector3(0.8, 0.95, 0)],
-		[Vector3(1.7, 1.1, 0.04), Color("#2c3a2a"), Vector3(0, 1.35, 0)],
+		[Vector3(0.08, 1.9, 0.08), Color("#5e3f22"), Vector3(-0.8, 0.95, -0.06)],
+		[Vector3(0.08, 1.9, 0.08), Color("#5e3f22"), Vector3(0.8, 0.95, -0.06)],
+		[Vector3(1.9, 1.3, 0.04), Color("#b98a55"), Vector3(0, 1.4, 0)],
 	]:
 		var mi := MeshInstance3D.new()
 		mi.mesh = _mesh_box(part[0])
 		mi.material_override = _mat(part[1])
 		mi.position = part[2]
 		board.add_child(mi)
+	var sheet := Craft.box(board, Vector3(1.22, 1.1, 0.012), Color("#f6f1e2"), Vector3(-0.28, 1.4, 0.03), Vector3(0, 0, 0.02))
+	for c in [[Vector3(-0.28, 1.92, 0.04), "#c8321f"], [Vector3(0.66, 1.8, 0.05), "#3c6fa8"]]:
+		Craft.ball(board, 0.028, Color(c[1]), c[0])
+	Craft.box(board, Vector3(0.42, 0.42, 0.01), Color("#f7dd62"), Vector3(0.66, 1.62, 0.03), Vector3(0, 0, -0.08))
+	Craft.text3d(board, "Milch kaufen!\nLampe laden!\nMilch!!", 0.42, 0.085, Paper.PEN, Vector3(0.66, 1.6, 0.045)).rotation.z = -0.08
 	board_label = Label3D.new()
-	board_label.font_size = 40
-	board_label.pixel_size = 0.0035
-	board_label.width = 440.0
+	board_label.font = Paper.HAND
+	board_label.font_size = 48
+	board_label.pixel_size = 0.0018
+	board_label.width = 610.0
+	board_label.line_spacing = -4.0
+	board_label.outline_size = 0
+	board_label.double_sided = false
 	board_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	board_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	board_label.modulate = Color("#f0ead8")
-	board_label.position = Vector3(0, 1.35, 0.03)
-	board.add_child(board_label)
+	board_label.modulate = Paper.PEN
+	board_label.position = Vector3(-0.54, 0, 0.012)
+	sheet.add_child(board_label)
 	_update_board()
 
 
@@ -783,12 +798,14 @@ func _update_board() -> void:
 	var h := r * 0.6
 	pile.scale = Vector3(r, h, r)
 	pile.position.y = h / 2.0 - 0.05
-	hill_label.position = HILL_POS + Vector3(0, h + 1.2, 0)
-	hill_label.text = tr("AUSHUBBERG") + "\n%s m³" % Game.fmt_num(roundf(vol))
+	var to_garden := (Vector3(0, 0, -4.5) - HILL_POS).normalized()
+	hill_sign.position = HILL_POS + to_garden * (r * 0.97 + 0.4)
+	hill_sign.rotation.y = atan2(to_garden.x, to_garden.z)
+	(hill_sign.get_meta("label") as Label3D).text = tr("Aushub: %s m³\nRodeln verboten") % Game.fmt_num(roundf(vol))
 	hill_obstacle[1] = r * 0.92
-	var lines := PackedStringArray([tr("AUFTRÄGE")])
+	var lines := PackedStringArray([tr("Zu erledigen:")])
 	for l in Game.quest_lines():
-		lines.append("□ " + l)
+		lines.append("- " + str(l).trim_prefix("★ "))
 	board_label.text = "\n".join(lines)
 
 
@@ -798,37 +815,50 @@ func _build_actors() -> void:
 		var N: Dictionary = Game.NPCS[id]
 		if not N.has("look"):
 			continue
-		var node := _make_person(N["look"])
+		var node := Craft.person(N["look"])
 		var pos: Vector3 = N["pos"]
 		node.position = pos
 		node.rotation.y = atan2(-pos.x, -pos.z)   # Blick zum Loch
 		node.visible = false
 		add_child(node)
-		var bang := Label3D.new()
-		bang.text = "!"
-		bang.font_size = 160
-		bang.pixel_size = 0.004
-		bang.outline_size = 24
-		bang.modulate = Color("#f2c14e")
-		bang.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		bang.position.y = 2.25
+		# Sprechblase aus Pappe
+		var bang := Node3D.new()
+		Craft.ball(bang, 0.19, Color("#fbf4e2"), Vector3.ZERO, Vector3(1.15, 0.95, 0.25))
+		Craft.cyl(bang, 0.05, 0.0, 0.14, Color("#fbf4e2"), Vector3(-0.07, -0.2, 0), Vector3(0, 0, -0.4))
+		Craft.text3d(bang, "!", 0.4, 0.3, Paper.RED, Vector3(0, 0, 0.07), Paper.FAT)
 		node.add_child(bang)
 		actors[id] = {"node": node, "bang": bang, "head": node.get_meta("head")}
 		player.obstacles.append([pos, 0.45])
 
 
-func _update_actors(_delta: float) -> void:
+func _update_actors(delta: float) -> void:
+	var cam: Camera3D = player.cam
 	for id in actors.keys():
 		var a: Dictionary = actors[id]
 		var node: Node3D = a["node"]
 		var pending := not Game.pending_for(id).is_empty()
 		node.visible = Game.npc_visible(id)
-		var bang: Label3D = a["bang"]
-		bang.visible = pending
-		bang.position.y = 2.25 + sin(clock * 4.0) * 0.06
-		var head: Node3D = a["head"]
+		if not node.visible:
+			continue
+		var to: Vector3 = player.position - node.position
+		var up: bool = player.state == "surface"
 		var talking: bool = dialog.active and dialog.enc_data.get("npc", "") == id
-		head.position.y = 1.7 + (absf(sin(clock * 8.0)) * 0.02 if talking else 0.0)
+		var bang: Node3D = a["bang"]
+		bang.visible = pending and not talking
+		bang.position = Vector3(0.28, 2.15 + sin(clock * 4.0) * 0.04, 0)
+		bang.rotation = Vector3(0, atan2(to.x, to.z) - node.rotation.y, sin(clock * 2.6) * 0.08)
+		# Der Kopf dreht sich zum Spieler, beim Reden nickt er
+		var head: Node3D = a["head"]
+		var want := clampf(wrapf(atan2(to.x, to.z) - node.rotation.y, -PI, PI), -1.1, 1.1) if up else 0.0
+		head.rotation.y = lerp_angle(head.rotation.y, want, 1.0 - exp(-delta * 5.0))
+		head.rotation.x = sin(clock * 11.0) * 0.07 if talking else (0.0 if up else 0.3)
+		head.rotation.z = sin(clock * 0.7 + node.position.x) * 0.06
+		# Herr Krüger schaut über den Zaun. Schaut man zurück, muss er sich gerade bücken.
+		if id == "kruger":
+			var gaze := (node.position * Vector3(1, 0, 1) + Vector3(0, 1.4, 0) - cam.global_position).normalized()
+			var seen := up and not pending and not talking and to.length() > 3.2 and gaze.dot(-cam.global_transform.basis.z) > 0.965
+			a["hide"] = 1.6 if seen else maxf(0.0, float(a.get("hide", 0.0)) - delta)
+			node.position.y = lerpf(node.position.y, -1.05 if float(a["hide"]) > 0.0 else 0.0, 1.0 - exp(-delta * 9.0))
 	if old_mole and old_mole.visible and not old_mole.has_meta("sinking"):
 		old_mole.position.y = -Game.depth
 
@@ -840,7 +870,7 @@ func _near_npc() -> String:
 	var best_d := 2.9
 	for id in actors.keys():
 		var node: Node3D = actors[id]["node"]
-		if not node.visible or Game.pending_for(id).is_empty():
+		if not node.visible:
 			continue
 		var d := Vector2(player.position.x - node.position.x, player.position.z - node.position.z).length()
 		if d < best_d:
@@ -862,68 +892,32 @@ func _on_dialog_finished(id: String) -> void:
 
 func _show_old_mole() -> void:
 	old_mole = Node3D.new()
-	var body := MeshInstance3D.new()
-	body.mesh = _mesh_sphere(0.2, false)
-	body.material_override = _mat(Color("#3b2a22"))
-	body.scale = Vector3(1.0, 0.75, 1.3)
-	body.position.y = 0.12
-	old_mole.add_child(body)
-	var nose := MeshInstance3D.new()
-	nose.mesh = _mesh_sphere(0.04, false)
-	nose.material_override = _mat(Color("#e79aa0"))
-	nose.position = Vector3(0, 0.14, 0.27)
-	old_mole.add_child(nose)
-	for x in [-0.06, 0.06]:
+	var fur := Color("#4a372c")
+	Craft.ball(old_mole, 0.2, fur, Vector3(0, 0.12, 0), Vector3(1.0, 0.8, 1.35))
+	Craft.ball(old_mole, 0.13, fur.lightened(0.05), Vector3(0, 0.17, 0.2), Vector3(0.95, 0.85, 1.0))
+	Craft.ball(old_mole, 0.04, Color("#e79aa0"), Vector3(0, 0.16, 0.335))
+	for x in [-1.0, 1.0]:
+		# Schaufelhände mit Krallen, weiße Augenbrauen, Lesebrille
+		Craft.ball(old_mole, 0.07, Color("#dba69a"), Vector3(x * 0.2, 0.05, 0.2), Vector3(1.1, 0.5, 1.2))
+		for c in 3:
+			Craft.cyl(old_mole, 0.003, 0.011, 0.06, Color("#efe6d2"), Vector3(x * (0.17 + c * 0.03), 0.045, 0.3), Vector3(PI / 2.0, 0, 0), 5)
+		Craft.ball(old_mole, 0.012, Color("#1b1b1b"), Vector3(x * 0.055, 0.215, 0.305))
+		Craft.box(old_mole, Vector3(0.07, 0.02, 0.03), Color("#e9e4d6"), Vector3(x * 0.06, 0.262, 0.285), Vector3(0, 0, x * -0.3))
 		var glass := MeshInstance3D.new()
 		var tm := TorusMesh.new()
-		tm.inner_radius = 0.026
-		tm.outer_radius = 0.036
+		tm.inner_radius = 0.032
+		tm.outer_radius = 0.041
 		glass.mesh = tm
-		glass.material_override = _mat(Color("#cfcfcf"), 0.3)
-		glass.position = Vector3(x, 0.2, 0.22)
+		glass.material_override = _mat(Color("#b08a3c"), 0.4)
+		glass.position = Vector3(x * 0.055, 0.215, 0.315)
 		glass.rotation.x = PI / 2.0
 		old_mole.add_child(glass)
+	Craft.bake(old_mole)
 	add_child(old_mole)
 	var at := _aim_point()
 	old_mole.position = Vector3(at.x * 0.6, -Game.depth, at.z * 0.6)
 	var cam_pos: Vector3 = player.cam.global_position
 	old_mole.rotation.y = atan2(cam_pos.x - old_mole.position.x, cam_pos.z - old_mole.position.z)
-
-
-## Eine einfache Figur aus Grundformen, +Z ist vorne.
-func _make_person(look: Dictionary) -> Node3D:
-	var g := Node3D.new()
-	var add := func(mesh: Mesh, color: Color, pos: Vector3) -> MeshInstance3D:
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.material_override = _mat(color)
-		mi.position = pos
-		g.add_child(mi)
-		return mi
-	add.call(_mesh_box(Vector3(0.3, 0.85, 0.22)), Color(look["pants"]), Vector3(0, 0.425, 0))
-	add.call(_mesh_cyl(0.22, 0.2, 0.66), Color(look["shirt"]), Vector3(0, 1.18, 0))
-	add.call(_mesh_box(Vector3(0.09, 0.6, 0.1)), Color(look["shirt"]), Vector3(-0.27, 1.13, 0))
-	add.call(_mesh_box(Vector3(0.09, 0.6, 0.1)), Color(look["shirt"]), Vector3(0.27, 1.13, 0))
-	var head: MeshInstance3D = add.call(_mesh_sphere(0.16, false), Color(look["skin"]), Vector3(0, 1.7, 0))
-	for x in [-0.055, 0.055]:
-		var eye: MeshInstance3D = add.call(_mesh_sphere(0.022, false), Color("#1b1b1b"), Vector3(x, 0.03, 0.145))
-		eye.reparent(head, false)
-	if look.has("hat"):
-		add.call(_mesh_cyl(0.17, 0.17, 0.07), Color(look["hat"]), Vector3(0, 1.83, 0))
-		add.call(_mesh_box(Vector3(0.22, 0.02, 0.12)), Color(look["hat"]), Vector3(0, 1.8, 0.15))
-	if look.has("hard"):
-		add.call(_mesh_sphere(0.18, true), Color(look["hard"]), Vector3(0, 1.75, 0))
-	if look.has("hair"):
-		add.call(_mesh_sphere(0.17, true), Color(look["hair"]), Vector3(0, 1.72, -0.02))
-	match look.get("prop", ""):
-		"bag": add.call(_mesh_box(Vector3(0.32, 0.26, 0.1)), Color("#6b4a2a"), Vector3(0.32, 0.98, 0.04))
-		"hammer":
-			add.call(_mesh_box(Vector3(0.04, 0.36, 0.04)), Color("#8c6235"), Vector3(0.3, 0.92, 0.12))
-			add.call(_mesh_box(Vector3(0.15, 0.05, 0.05)), Color("#888888"), Vector3(0.3, 1.1, 0.12))
-		"clipboard": add.call(_mesh_box(Vector3(0.24, 0.32, 0.02)), Color("#a77a45"), Vector3(0, 1.15, 0.24))
-		"camera": add.call(_mesh_box(Vector3(0.2, 0.14, 0.12)), Color("#1b1b1b"), Vector3(0.16, 1.42, 0.2))
-	g.set_meta("head", head)
-	return g
 
 
 ## Oben werden die Klumpen einzeln aufgeklopft: erst Klopfen und Spannung, dann der Inhalt.
@@ -978,7 +972,7 @@ func _update_gold(delta: float) -> void:
 			gold_timer = 50.0 + randf() * 60.0
 			gold_until = clock + 10.0
 			Sfx.play("find", 1.4)
-			Game.toast.emit("GOLDADER! 10 Sekunden lang ist jeder Schlag 5× so viel wert.", "gold")
+			Game.toast.emit("Goldader! 10 Sekunden lang ist jeder Schlag 5× so viel wert.", "gold")
 	gold_disc.visible = _gold_on()
 	if gold_disc.visible:
 		gold_disc.position.y = -Game.depth + 0.012
@@ -990,7 +984,7 @@ func _on_descend() -> void:
 	Sfx.play("card")
 	if m["id"] == "gold":
 		gold_timer = 10.0
-	hud.show_mod_card(tr("Gang %d%s") % [Game.trips + 1, (tr("  ·  Serie %d") % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
+	hud.show_mod_card(tr("Gang %d%s") % [Game.trips + 1, (tr(", Serie %d") % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
 
 
 ## Wo trifft der Blick die Sohle?
@@ -1045,7 +1039,7 @@ func _update_lamp(delta: float) -> void:
 	if ratio < 0.1 and warned < 2:
 		warned = 2
 		Sfx.play("warn", 1.2)
-		Game.toast.emit("Gleich ist es dunkel! Hoch, sofort!", "warn")
+		Game.toast.emit("Gleich ist es zappenduster! Hoch, sofort!", "warn")
 	if Game.batt <= 0.0:
 		_faint()
 
@@ -1067,7 +1061,7 @@ func _faint() -> void:
 	Game.streak = 0
 	_end_trip()
 	player.place_on_surface()
-	Game.toast.emit("Licht aus! Die Nachbarskinder haben dich rausgezogen. Der Eimer ist weg.", "warn")
+	Game.toast.emit("Licht aus! Die Nachbarskinder haben dich rausgezogen. Der Eimer ist weg, dein Stolz auch.", "warn")
 	if had_streak > 1:
 		Game.toast.emit(tr("Deine Serie von %d Gängen ist gerissen.") % had_streak, "warn")
 	Game.save_game()
@@ -1079,10 +1073,19 @@ func _on_use() -> void:
 		return
 	var npc := _near_npc()
 	if npc != "":
-		dialog.start(Game.pending_for(npc))
+		var e := Game.pending_for(npc)
+		if e.is_empty():
+			# Nichts Neues, aber ein Spruch geht immer
+			var talk: Array = Game.SMALL_TALK[npc]
+			small_talk += 1
+			Game.toast.emit(talk[small_talk % talk.size()], "")
+			Sfx.play("blip", randf_range(0.9, 1.1), -4.0)
+		else:
+			dialog.start(e)
 		return
 	if player.state == "surface" and Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6:
 		player.input_enabled = false
+		hud.visible = false
 		bench_ui.open()
 	elif player.state == "surface":
 		Game.toast.emit("Geh zur Werkbank neben dem Schuppen.", "")
@@ -1104,10 +1107,10 @@ func _prompt(zone: String) -> Array:
 			if _aimed_find() >= 0:
 				return ["Klick  Klumpen aufheben", false]
 			if _gold_on():
-				return ["Klick  GOLDADER! Schnell graben, jeder Schlag ×5", true]
+				return ["Klick  Goldader! Schnell, jeder Schlag ×5", true]
 			return ["Klick  graben   ·   F  hochklettern", false]
 		"climb":
-			return ["Klettert hoch …   F  umkehren" if player.climb_dir > 0 else "Klettert runter …   F  umkehren", false]
+			return ["Klettert hoch   ·   F  umkehren" if player.climb_dir > 0 else "Klettert runter   ·   F  umkehren", false]
 		_:
 			if dialog.active:
 				return ["", false]
@@ -1116,7 +1119,7 @@ func _prompt(zone: String) -> Array:
 				return [tr("E  Mit %s reden") % tr(Game.NPCS[npc]["short"]), false]
 			if Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6:
 				return ["E  Werkbank öffnen", false]
-			return [tr("F  Sofort wieder runter in Gang %d") % (Game.trips + 1), true]
+			return [tr("F  Wieder runter, Gang %d") % (Game.trips + 1), false]
 
 
 # ---------- Licht ----------
@@ -1143,9 +1146,9 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	var sky := Sky.new()
 	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color("#3f8fe0")
-	sky_mat.sky_horizon_color = Color("#cfe9f7")
-	sky_mat.ground_horizon_color = Color("#cfe9f7")
+	sky_mat.sky_top_color = Color("#5b9cc9")
+	sky_mat.sky_horizon_color = Color("#f3e3c3")
+	sky_mat.ground_horizon_color = Color("#e6dcb8")
 	sky_mat.ground_bottom_color = Color("#5d7a45")
 	sky.sky_material = sky_mat
 	env.sky = sky
@@ -1157,17 +1160,17 @@ func _build_environment() -> void:
 	env.glow_enabled = true
 	env.glow_intensity = 0.5
 	env.glow_bloom = 0.05
-	# Kräftigere Farben für den Low-Poly-Stil
+	# Farben wie auf einem alten Sommerfoto: warm, nicht neon
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.18
+	env.adjustment_saturation = 1.02
 	env.adjustment_contrast = 1.05
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 
 	sun = DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50.0, 35.0, 0.0)
-	sun.light_color = Color(1.0, 0.95, 0.86)
+	sun.rotation_degrees = Vector3(-36.0, 42.0, 0.0)
+	sun.light_color = Color(1.0, 0.89, 0.72)
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.5
 	sun.directional_shadow_max_distance = 70.0
@@ -1191,24 +1194,21 @@ func _box(size: Vector3, color: Color, pos: Vector3, rot_y := 0.0) -> MeshInstan
 	return mi
 
 
-func _sign(text: String, pos: Vector3, color := Color("#ff8a3d")) -> void:
-	var l := Label3D.new()
-	l.text = text
-	l.font_size = 64
-	l.pixel_size = 0.006
-	l.outline_size = 12
-	l.modulate = color
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.position = pos
-	add_child(l)
-
-
 ## Stellt ein Modell in den Garten. rot_y in Bogenmaß.
 func _place(path: String, scale: float, pos: Vector3, rot_y := 0.0, palette: Dictionary = {}) -> Node3D:
+	if path.contains("tree_"):
+		# Kein Baum im Garten hat genau dieselbe Farbe
+		palette = palette.duplicate()
+		var t := absf(sin(pos.x * 3.7 + pos.z * 1.9))
+		palette["leafsGreen"] = Color("#4b6d30").lerp(Color("#87924a"), t)
 	var n := Look.model(path, scale, palette)
 	n.position = pos
 	n.rotation.y = rot_y
 	add_child(n)
+	# Gräser und ferne Bäume ohne Schatten, das merkt niemand außer der Grafikkarte
+	if path.contains("grass") or pos.length() > 35.0:
+		for mi in n.find_children("*", "MeshInstance3D", true, false):
+			(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
 
 
@@ -1220,6 +1220,9 @@ func _free_spot(p: Vector3) -> bool:
 	for c in [BENCH_POS, CONTAINER_POS, BOARD_POS, TAFEL_POS, Vector3(-4, 0, -16)]:
 		if flat.distance_to(Vector2(c.x, c.z)) < 3.0:
 			return false
+	for c in [Vector2(9.5, -4.2), Vector2(9.8, 5.4), Vector2(3.5, -12.2)]:
+		if flat.distance_to(c) < 2.2:
+			return false   # Wäsche, Liegestuhl, Tonnen
 	if flat.distance_to(Vector2(HILL_POS.x, HILL_POS.z)) < 9.0:
 		return false
 	if absf(p.x) < 5.0 and p.z > 3.5:
@@ -1236,7 +1239,7 @@ func _build_garden() -> void:
 	var ground := CSGBox3D.new()
 	ground.size = Vector3(160.0, 0.2, 160.0)
 	ground.position.y = -0.1
-	ground.material = Look.ground("sparse_grass", Color("#4a7d2f"), Color("#6aa142"), Color("#a3cf63"), 0.35)
+	ground.material = Look.ground("sparse_grass", Color("#4c6a30"), Color("#74904a"), Color("#a3ad62"), 0.35)
 	csg.add_child(ground)
 	var hole := CSGCylinder3D.new()
 	hole.radius = Game.R + 0.02
@@ -1248,7 +1251,7 @@ func _build_garden() -> void:
 	# Aufgeworfener Erdrand ums Loch
 	var rim := MeshInstance3D.new()
 	var tm := TorusMesh.new()
-	tm.inner_radius = Game.R + 0.02
+	tm.inner_radius = Game.R - 0.05
 	tm.outer_radius = Game.R + 0.75
 	tm.rings = 48
 	tm.ring_segments = 10
@@ -1279,14 +1282,15 @@ func _build_garden() -> void:
 			Vector3(x, 0.0, -10.2 + rng.randf() * 0.4), rng.randf() * TAU, Look.GARDEN_PALETTE)
 
 	# Nachbarhäuser hinter dem Garten
-	for h in [["suburban/building-type-d", Vector3(26, 0, -24), -0.6], ["suburban/building-type-c", Vector3(-30, 0, -22), 0.7],
-			["suburban/building-type-h", Vector3(30, 0, 14), -2.2], ["suburban/building-type-b", Vector3(-6, 0, 34), PI]]:
+	for h in [["suburban/building-type-d", Vector3(26, 0, -24), -0.6], ["suburban/building-type-c", Vector3(-34, 0, -24), 0.7],
+			["suburban/building-type-h", Vector3(31, 0, 22), -2.2], ["suburban/building-type-b", Vector3(-4, 0, 27), PI],
+			["suburban/building-type-c", Vector3(6, 0, -50), 0.0], ["suburban/building-type-h", Vector3(-16, 0, -51), 0.1], ["suburban/building-type-d", Vector3(-27, 0, 25), 2.6]]:
 		_place(h[0], 7.5, h[1], h[2])
 
 	# Bäume
 	for t in [["nature/tree_oak", -7.0, -5.0, 4.2], ["nature/tree_default", -9.0, -12.0, 4.0], ["nature/tree_detailed", 14.0, 8.0, 4.5],
-			["nature/tree_fat", -16.0, 10.0, 4.6], ["nature/tree_oak", 10.0, -9.0, 4.4], ["suburban/tree-large", 17.0, -3.0, 8.0],
-			["suburban/tree-large", 5.0, -19.0, 8.5], ["nature/tree_default", 19.0, 15.0, 4.0]]:
+			["nature/tree_fat", -16.0, 10.0, 4.6], ["nature/tree_oak", 10.0, -9.0, 4.4], ["nature/tree_default", 17.0, -3.0, 5.2],
+			["nature/tree_fat", 5.0, -21.0, 5.6], ["nature/tree_default", 19.0, 15.0, 4.0]]:
 		_place(t[0], t[3], Vector3(t[1], 0.0, t[2]), rng.randf() * TAU, Look.GARDEN_PALETTE)
 		player.obstacles.append([Vector3(t[1], 0.0, t[2]), 0.5])
 
@@ -1295,7 +1299,7 @@ func _build_garden() -> void:
 		_place("suburban/fence", 4.2, Vector3(-14.0 + i * 2.0, 0.0, 9.0))
 
 	# Gras, Büsche, Steine und Pilze verstreut
-	var deco := [["nature/grass", 3.0, 70], ["nature/grass_large", 3.0, 40], ["nature/plant_bush", 3.0, 10],
+	var deco := [["nature/grass", 2.2, 80], ["nature/grass_large", 2.0, 30], ["nature/plant_bush", 2.6, 7],
 			["nature/rock_smallA", 2.5, 8], ["nature/stone_smallA", 2.5, 6], ["nature/mushroom_tanGroup", 2.5, 5],
 			["nature/flower_yellowA", 3.0, 12], ["nature/stump_round", 3.0, 2]]
 	for d in deco:
@@ -1326,27 +1330,22 @@ func _build_garden() -> void:
 	var anvil := Look.model("survival/workbench-anvil", 3.0)
 	anvil.position = Vector3(0.75, 0, 0.1)
 	bench.add_child(anvil)
-	for part in [
-		[Vector3(2.8, 2.3, 1.6), Color("#a8774a"), Vector3(0, 1.15, -1.4)],
-		[Vector3(3.1, 0.12, 2.2), Color("#4f5866"), Vector3(0, 2.4, -1.25)],
-	]:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = part[0]
-		mi.mesh = bm
-		mi.material_override = _mat(part[1])
-		mi.position = part[2]
-		bench.add_child(mi)
+	var shed := Craft.shed()
+	shed.position = Vector3(0, 0, -1.4)
+	bench.add_child(shed)
 	# Werkzeug an der Schuppenwand
 	for t in [["survival/tool-shovel-upgraded", -0.9], ["survival/tool-pickaxe", -0.45], ["survival/tool-shovel", 0.0]]:
 		var tool := Look.model(t[0], 3.2)
-		tool.position = Vector3(t[1], 0.0, -0.55)
+		tool.position = Vector3(t[1] - 0.3, 0.0, -0.45)
 		tool.rotation.x = -0.12
 		bench.add_child(tool)
 	var barrel := Look.model("survival/barrel", 3.0)
 	barrel.position = Vector3(1.6, 0, -0.4)
 	bench.add_child(barrel)
-	_sign("WERKBANK", BENCH_POS + Vector3(0, 2.0, 0))
+	var ws := Craft.sign_board("WERKBANK", Vector2(1.5, 0.36), 0.24, "holz", 0.0, Paper.FAT)
+	ws.position = Vector3(-0.55, 2.0, -0.5)
+	ws.rotation.z = 0.04
+	bench.add_child(ws)
 
 
 func _build_particles() -> void:
@@ -1400,3 +1399,130 @@ func _build_gold_disc() -> void:
 	gold_disc.material_override = gold_mat
 	gold_disc.visible = false
 	add_child(gold_disc)
+
+
+# ---------- Gartenleben ----------
+## Alles, was für das Spiel nicht nötig wäre und den Garten deshalb bewohnt aussehen lässt.
+func _build_garden_life() -> void:
+	menu_cam = Camera3D.new()
+	menu_cam.fov = 52.0
+	menu_cam.far = 5000.0
+	add_child(menu_cam)
+	menu_cam.look_at_from_position(Vector3(-4.6, 2.2, -4.2), Vector3(3.0, 0.75, -2.0))
+
+	# Wäsche, Liegestuhl, Tonnen
+	laundry = Craft.clothesline()
+	laundry.position = Vector3(9.5, 0, -4.2)
+	laundry.rotation.y = -0.9
+	add_child(laundry)
+	var lounge := Craft.lounge()
+	lounge.position = Vector3(9.6, 0, 5.6)
+	lounge.rotation.y = -2.0
+	add_child(lounge)
+	var bins := Craft.bins()
+	bins.position = Vector3(2.4, 0, -12.2)
+	add_child(bins)
+	player.obstacles.append_array([[laundry.position, 0.6], [lounge.position, 0.9], [Vector3(3.5, 0, -12.2), 1.5]])
+
+	# Schilder: Text, Größe, Schrifthöhe, Art, Ort, Pfostenhöhe, Drehung
+	for e in [
+		["Betreten des Lochs auf eigene Gefahr. Eltern haften für ihre Löcher.", Vector2(1.3, 0.62), 0.12, "gelb", Vector3(-2.2, 0, -2.0), 0.95, 0.5],
+		["Rasen nicht betreten!", Vector2(0.85, 0.4), 0.16, "holz", Vector3(-1.0, 0, 2.5), 0.55, -0.2],
+		["Kürbisse.\nNICHT ausgraben.", Vector2(1.0, 0.46), 0.17, "holz", Vector3(9.6, 0, -11.0), 0.7, -0.6],
+		["Hier entsteht demnächst nichts.", Vector2(1.2, 0.46), 0.17, "pappe", Vector3(13.0, 0, 3.0), 0.8, -1.8],
+		["Gepflegter Rasen.\nNur gucken! Krüger", Vector2(1.5, 0.62), 0.22, "holz", Vector3(4.6, 0, 9.75), 1.55, PI],
+	]:
+		var sg := Craft.sign_board(e[0], e[1], e[2], e[3], e[5])
+		sg.position = e[4]
+		sg.rotation = Vector3(0, e[6], 0.04)
+		add_child(sg)
+
+	# Zeitung an der Auftragstafel, hängt erst nach dem Interview
+	newspaper = Node3D.new()
+	newspaper.position = BOARD_POS
+	newspaper.rotation.y = atan2(-BOARD_POS.x, -BOARD_POS.z)
+	add_child(newspaper)
+	Craft.box(newspaper, Vector3(0.52, 0.5, 0.01), Color("#e4dfcf"), Vector3(0.66, 1.08, 0.04), Vector3(0, 0, 0.05))
+	newspaper.set_meta("label", Craft.text3d(newspaper, "", 0.48, 0.066, Color("#1d1d1d"), Vector3(0.66, 1.1, 0.055), Paper.TILL))
+
+	# Krügers Garten hinter dem Zaun: gemähte Streifen und Rosen in Reih und Glied
+	for i in 12:
+		var st := MeshInstance3D.new()
+		st.mesh = _mesh_box(Vector3(1.5, 0.02, 9.0))
+		st.material_override = _mat(Color("#5f8a3c") if i % 2 == 0 else Color("#739d4b"))
+		st.position = Vector3(-11.25 + i * 1.5, 0.0, 14.6)
+		add_child(st)
+	for i in 8:
+		_place("nature/plant_bush", 2.0, Vector3(-11.4 + i * 2.2, 0, 10.9), i * 1.3, Look.GARDEN_PALETTE)
+		_place("nature/flower_redA", 2.6, Vector3(-11.2 + i * 2.2, 0.12, 10.8), i * 0.8, Look.GARDEN_PALETTE)
+
+	# Straße hinter dem Haus
+	var far := Node3D.new()
+	add_child(far)
+	var road := MeshInstance3D.new()
+	road.mesh = _mesh_box(Vector3(160, 0.03, 6))
+	road.material_override = _mat(Color("#6d6a66"))
+	road.position = Vector3(0, 0.0, -36)
+	add_child(road)
+	for i in 26:
+		Craft.box(far, Vector3(1.6, 0.02, 0.14), Color("#e8e2d2"), Vector3(-75 + i * 6.0, 0.02, -36))
+	# Hecke auf der rechten Seite
+	for i in 10:
+		Craft.box(far, Vector3(1.3, 1.5 + 0.12 * (i % 3), 3.0), Color("#47692f").lightened(0.03 * (i % 2)), Vector3(23.4 + 0.1 * (i % 2), 0.75, -20.0 + i * 2.95))
+
+	# Hügel am Horizont, damit der Rasen nicht ins Nichts läuft
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1962
+	for i in 18:
+		var a := i * TAU / 18.0
+		var rr := rng.randf_range(30.0, 46.0)
+		var at := Vector3(cos(a), 0, sin(a)) * rng.randf_range(84.0, 98.0)
+		Craft.ball(far, 1.0, Color("#7d9457").lerp(Color("#a8ac6d"), float(i * 7 % 18) / 18.0), at + Vector3(0, -2.0, 0), Vector3(rr, rng.randf_range(8.0, 15.0), rr), true)
+		for k in 2:
+			var t := at * rng.randf_range(0.5, 0.6) + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6))
+			if absf(t.z + 36.0) > 5.0:
+				_place(["nature/tree_default", "nature/tree_fat", "nature/tree_oak"][(i + k) % 3], rng.randf_range(4.5, 7.0), t, rng.randf() * TAU, Look.GARDEN_PALETTE)
+	for i in 9:
+		var a := i * TAU / 9.0 + rng.randf() * 0.4
+		var c := Craft.cloud(i + 3)
+		c.position = Vector3(cos(a) * 170.0, rng.randf_range(48.0, 85.0), sin(a) * 170.0)
+		c.rotation.y = -a + PI / 2.0
+		add_child(c)
+	Craft.bake(far)
+	for mi in far.get_children():
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Gartenzwerge: mit jedem Meilenstein steht einer mehr am Loch. Sie drehen sich nur,
+## wenn keiner hinsieht. Bist du im Garten, schauen sie dich an, sonst ins Loch.
+func _update_garden_life() -> void:
+	while gnomes.size() < mini(Game.ms + 1, GNOMES.size()):
+		var i := gnomes.size()
+		var g := Craft.gnome(GNOMES[i][0], Color(GNOMES[i][1]))
+		var angler: bool = GNOMES[i][0] == "angel"
+		# Die Leiterseite (Winkel 0) bleibt frei
+		var a := 1.15 + fmod(i * 1.618, 1.0) * 3.75
+		var rr := Game.R + (0.45 if angler else 1.0 + 0.35 * (i % 3))
+		g.position = Vector3(cos(a) * rr, 0.1 if angler else 0.02, sin(a) * rr)
+		g.rotation.y = atan2(-g.position.x, -g.position.z)
+		add_child(g)
+		gnomes.append(g)
+		player.obstacles.append([g.position, 0.28])
+	if player.position.y < -20.0:
+		return
+	var cam: Camera3D = player.cam
+	for i in gnomes.size():
+		if GNOMES[i][0] == "angel":
+			continue   # angelt, hat zu tun
+		var g: Node3D = gnomes[i]
+		if (g.global_position - cam.global_position).normalized().dot(-cam.global_transform.basis.z) > 0.45:
+			continue
+		var target: Vector3 = player.position if player.state == "surface" else Vector3.ZERO
+		g.rotation.y = atan2(target.x - g.position.x, target.z - g.position.z)
+
+	var cloth: Array = laundry.get_meta("cloth")
+	for i in cloth.size():
+		(cloth[i] as Node3D).rotation.x = sin(clock * 1.7 + i * 0.9) * 0.16 + sin(clock * 0.6) * 0.1
+	(laundry.get_meta("socks") as Node3D).visible = Game.depth >= 12.0
+	newspaper.visible = Game.enc.has("press")
+	(newspaper.get_meta("label") as Label3D).text = "„ICH GRABE NACH NEUSEELAND“\nExperten ratlos" if Game.flag("famous") else "ANWOHNER GRÄBT\nSonst nichts passiert"

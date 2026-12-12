@@ -22,25 +22,25 @@ var LAYERS: Array = [
 var TRACKS: Dictionary = {
 	"tool": {"label": "Werkzeug", "unit": "Klickkraft ×%s", "tiers": [
 		{"name": "Kinderschaufel", "v": 1.0},
-		{"name": "Spaten", "cost": 25, "v": 3.0},
-		{"name": "Spitzhacke", "cost": 220, "v": 7.5},
-		{"name": "Presslufthammer", "cost": 1200, "v": 15.0}]},
+		{"name": "Spaten", "ad": "Erwachsen graben. Mit Trittkante.", "cost": 25, "v": 3.0},
+		{"name": "Spitzhacke", "ad": "Für Boden, der Widerworte gibt.", "cost": 220, "v": 7.5},
+		{"name": "Presslufthammer", "ad": "Mittagsruhe beachten: 13 bis 15 Uhr.", "cost": 1200, "v": 15.0}]},
 	"cap": {"label": "Behälter", "unit": "%s kg pro Gang", "tiers": [
 		{"name": "Kindereimer", "v": 20.0},
-		{"name": "Zinkeimer", "cost": 40, "v": 40.0},
-		{"name": "Schubkarre", "cost": 180, "v": 100.0},
-		{"name": "Big Bag", "cost": 700, "v": 300.0},
-		{"name": "Förderkorb", "cost": 2500, "v": 1000.0}]},
+		{"name": "Zinkeimer", "ad": "Klappert. Das muss so.", "cost": 40, "v": 40.0},
+		{"name": "Schubkarre", "ad": "Das Rad dreht sich in fast jede Richtung.", "cost": 180, "v": 100.0},
+		{"name": "Big Bag", "ad": "Heißt übersetzt auch nur großer Beutel.", "cost": 700, "v": 300.0},
+		{"name": "Förderkorb", "ad": "Bitte nicht selbst einsteigen.", "cost": 2500, "v": 1000.0}]},
 	"lamp": {"label": "Lampe", "unit": "%s s Licht", "tiers": [
 		{"name": "Taschenlampe", "v": 60.0},
-		{"name": "Stirnlampe", "cost": 70, "v": 150.0},
-		{"name": "Grubenlampe", "cost": 400, "v": 300.0},
-		{"name": "Akku-Strahler", "cost": 1500, "v": 900.0}]},
+		{"name": "Stirnlampe", "ad": "Blendet zuverlässig jeden, mit dem du redest.", "cost": 70, "v": 150.0},
+		{"name": "Grubenlampe", "ad": "Vom Opa. Riecht auch so.", "cost": 400, "v": 300.0},
+		{"name": "Akku-Strahler", "ad": "Die Fledermäuse haben sich beschwert.", "cost": 1500, "v": 900.0}]},
 	"climb": {"label": "Aufstieg", "unit": "%s m/s hoch", "tiers": [
 		{"name": "Holzleiter", "v": 1.0},
-		{"name": "Kletterhandschuhe", "cost": 90, "v": 1.8},
-		{"name": "Seilwinde", "cost": 450, "v": 4.0},
-		{"name": "Bauaufzug", "cost": 2000, "v": 10.0}]},
+		{"name": "Kletterhandschuhe", "ad": "Eine Nummer zu klein, dafür reduziert.", "cost": 90, "v": 1.8},
+		{"name": "Seilwinde", "ad": "Zieht dich hoch. Meistens am Kragen.", "cost": 450, "v": 4.0},
+		{"name": "Bauaufzug", "ad": "TÜV bis letzten März.", "cost": 2000, "v": 10.0}]},
 }
 
 # ---------- Spielstand ----------
@@ -71,11 +71,11 @@ var MODS: Array = [
 # ---------- Helfer ----------
 # Sie graben selbstständig und bringen ihren Aushub selbst hoch.
 var HELPERS: Array = [
-	{"id": "mole", "name": "Maulwurf", "rate": 0.01, "cost": 15, "growth": 1.35, "desc": "Wühlt unten mit und bringt seinen Aushub selbst hoch."},
+	{"id": "mole", "name": "Maulwurf", "rate": 0.01, "cost": 15, "growth": 1.35, "desc": "Gräbt ganztags mit. Steuerlich schwierig."},
 	{"id": "kid", "name": "Nachbarskind", "rate": 0.04, "cost": 80, "growth": 1.35, "desc": "Gräbt neben dir. Wird mit Eis bezahlt."},
 ]
 var EXTRAS: Array = [
-	{"id": "coffee", "name": "Kaffeemaschine", "cost": 300, "desc": "Alle Helfer graben 1,5× so schnell."},
+	{"id": "coffee", "name": "Kaffeemaschine", "cost": 300, "desc": "Alle Helfer graben 1,5× so schnell. Die Kinder kriegen Kakao."},
 ]
 var n: Dictionary = {"mole": 0, "kid": 0}
 var ex: Dictionary = {}
@@ -97,7 +97,7 @@ var QUESTS: Array = [
 	{"id": "d30", "t": "Erreiche 30 m: Sandstein", "r": 150},
 	{"id": "winch", "t": "Kauf die Seilwinde", "r": 150},
 	{"id": "epic", "t": "Finde etwas Episches", "r": 250},
-	{"id": "book5", "t": "Fülle 5 Seiten im Sammelbuch", "r": 300},
+	{"id": "book5", "t": "Klebe 5 Bilder ins Album", "r": 300},
 	{"id": "d100", "t": "Erreiche 100 m Tiefe", "r": 400},
 ]
 
@@ -106,14 +106,14 @@ const GAUGE_MAX := 800.0   # Tiefenleiste in Kapitel 1 reicht bis zum Granit
 var ms := 0                # nächster noch nicht erreichter Meilenstein
 # name = Eintrag auf der Tiefenleiste und als Schild an der Wand
 var MILESTONES: Array = [
-	{"d": 0.4, "t": "Eine Wurzel. Der Apfelbaum ist bestimmt sauer."},
-	{"d": 1.0, "name": "Rasen durch", "t": "Ein Meter. Der Rasen ist hinüber."},
-	{"d": 5.0, "name": "Haushoch", "t": "So tief, wie das Haus hoch ist."},
-	{"d": 12.0, "name": "Grundwasser", "t": "Grundwasser. Deine Socken sind nass.", "sound": "splash"},
-	{"d": 20.0, "t": "Schau mal nach oben.", "big": true},
+	{"d": 0.4, "t": "Eine Wurzel. Der Apfelbaum tut so, als wäre nichts."},
+	{"d": 1.0, "name": "Rasen durch", "t": "Ein Meter. Der Rasenmäher hat ab heute frei."},
+	{"d": 5.0, "name": "Haushoch", "t": "So tief, wie das Haus hoch ist. Das Haus wirkt beleidigt."},
+	{"d": 12.0, "name": "Grundwasser", "t": "Grundwasser. Deine Socken hängen schon auf der Leine.", "sound": "splash"},
+	{"d": 20.0, "t": "Schau mal nach oben. Da warst du heute früh noch.", "big": true},
 	{"d": 30.0, "name": "Sandstein", "t": "Sandstein. Hier liegen die richtig alten Sachen.", "big": true},
 	{"d": 93.0, "name": "Freiheitsstatue", "t": "Die Freiheitsstatue passt samt Sockel ins Loch."},
-	{"d": 157.0, "name": "Kölner Dom", "t": "Tiefer als der Kölner Dom hoch ist."},
+	{"d": 157.0, "name": "Kölner Dom", "t": "Tiefer als der Kölner Dom hoch ist. Und schneller fertig."},
 	{"d": 330.0, "name": "Eiffelturm", "t": "Der Eiffelturm passt jetzt kopfüber ins Loch."},
 	{"d": 352.0, "name": "Mond", "t": "Der Ausgang über dir ist jetzt kleiner als der Vollmond am Himmel.", "big": true},
 	{"d": 800.0, "name": "Granit", "t": "Granit. Ab hier wird es richtig hart.", "big": true},
@@ -139,16 +139,25 @@ var enc: Dictionary = {}       # erledigte Gespräche
 var RING: Dictionary = {"id": "ring", "name": "Herrn Krügers Ehering", "r": 3, "val": 0, "layers": [], "special": true}
 var NPCS: Dictionary = {
 	"kruger": {"name": "Herr Krüger, Nachbar", "short": "Herrn Krüger", "pos": Vector3(1.6, 0, 9.8),
-		"look": {"shirt": "#b9a27e", "pants": "#4d4a44", "skin": "#e8c4a0", "hat": "#6b5338"}},
+		"look": {"shirt": "#b9a27e", "pants": "#4d4a44", "skin": "#e8c4a0", "hat": "#6b5338", "hat_style": "brim", "stache": "#d9d6cc", "brow": "#d9d6cc", "braces": "#7c2f22", "belly": 1.2, "h": 0.96, "mood": -0.25, "prop": "cup", "arms": [0.1, 0.75]}},
 	"post": {"name": "Die Postbotin", "short": "der Postbotin", "pos": Vector3(-1.8, 0, 5.4),
-		"look": {"shirt": "#f2c14e", "pants": "#2e3d63", "skin": "#c99772", "hat": "#2e3d63", "prop": "bag"}},
+		"look": {"shirt": "#f2c14e", "pants": "#2e3d63", "skin": "#c99772", "hat": "#2e3d63", "prop": "bag", "hair": "#2a1a12", "style": "zopf", "smile": 0.2, "short": true, "arms": [0.1, 0.8]}},
 	"geo": {"name": "Dr. Weber, Geologin", "short": "Dr. Weber", "pos": Vector3(3.4, 0, 5.0),
-		"look": {"shirt": "#3f6b4a", "pants": "#3a3a3a", "skin": "#f0cfae", "hard": "#f4f4f0", "prop": "hammer"}},
+		"look": {"shirt": "#3f6b4a", "pants": "#3a3a3a", "skin": "#f0cfae", "hard": "#f4f4f0", "prop": "hammer", "glasses": "#33506b", "hair": "#a5602f", "style": "zopf", "smile": 0.25, "h": 0.94, "arms": [0.2, 0.7]}},
 	"amt": {"name": "Herr Schulz, Bauamt", "short": "Herrn Schulz", "pos": Vector3(0.2, 0, 5.9),
-		"look": {"shirt": "#6b7078", "pants": "#3c3f44", "skin": "#e3b894", "prop": "clipboard"}},
+		"look": {"shirt": "#6b7078", "pants": "#3c3f44", "skin": "#e3b894", "prop": "clipboard", "glasses": "#26262a", "tie": "#a8321f", "mood": -0.1, "smile": 0.0, "h": 1.08, "belly": 0.9, "brow": "#8f8a80", "arms": [0.05, 0.8]}},
 	"press": {"name": "Frau Aydın, Lokalzeitung", "short": "Frau Aydın", "pos": Vector3(-3.4, 0, 5.6),
-		"look": {"shirt": "#c0392b", "pants": "#2b2b2b", "skin": "#c9946b", "hair": "#2a1a12", "prop": "camera"}},
+		"look": {"shirt": "#c0392b", "pants": "#2b2b2b", "skin": "#c9946b", "hair": "#2a1a12", "style": "locken", "smile": 0.3, "prop": "camera", "arms": [0.75, 0.75]}},
 	"mole": {"name": "Ein sehr alter Maulwurf", "short": "dem Maulwurf"},
+}
+# Sprüche, wenn es gerade nichts zu besprechen gibt
+var SMALL_TALK: Dictionary = {
+	"kruger": ["Herr Krüger: „Ich gieße nur die Rosen.“ Er hat keine Gießkanne dabei.", "Herr Krüger: „Früher gab es hier noch Boden.“", "Herr Krüger: „Wenn Sie Wasser finden: Meins ist das nicht.“",
+		"Herr Krüger: „Ihr Zwerg guckt mich an.“", "Herr Krüger: „Meine Frau fragt, ob Sie auch Kompost nehmen.“", "Herr Krüger: „Mittagsruhe. Ich sag es nur.“"],
+	"geo": ["Dr. Weber: „Ammonit. Rund, geriffelt, sehr alt. Wie mein Professor.“", "Dr. Weber: „Im Sandstein, ab 30 Metern. Ich warte hier und fasse nichts an.“"],
+	"post": ["Die Postbotin: „Ich hab nichts mehr für Sie. Seien Sie froh.“"],
+	"amt": ["Herr Schulz: „Ich bin gar nicht hier.“"],
+	"press": ["Frau Aydın: „Kein Kommentar ist auch ein Kommentar.“"],
 }
 # Reihenfolge = Priorität pro Figur
 var ENC: Array = [
@@ -192,29 +201,29 @@ func enc_when(id: String) -> bool:
 func enc_lines(id: String) -> Array:
 	match id:
 		"kring": return ["Ist das … mein Ring?", "Da steht es ja: „H & K 1962“. Hannelore wird weinen. Ich weine auch gleich.", "Hier, nehmen Sie das. Keine Widerrede."]
-		"k1": return ["Na, Nachbar! Legen Sie einen Gartenteich an?", "Schön, schön. Meine Frau wollte auch immer einen."]
-		"k2": return ["Für einen Teich ist das aber ganz schön tief.", "Ich sag ja nichts. Ich schau nur."]
+		"k1": return ["Na, Nachbar! Legen Sie einen Gartenteich an?", "Schön, schön. Meine Frau wollte auch immer einen. Ich hab ihr dann eine Schüssel hingestellt."]
+		"k2": return ["Für einen Teich ist das aber ganz schön tief.", "Ich sag ja nichts. Ich stehe hier nur seit heute früh."]
 		"kq": return ["Sagen Sie mal … 1987 ist mir beim Rosenschneiden mein Ehering über den Zaun gefallen.", "Wir haben nie wieder was gefunden. Wenn Sie da unten zufällig …?"]
-		"k3": return ["Ist das Grundwasser da unten? Mein Keller ist seit Dienstag feucht.", "Zufall, bestimmt."]
-		"k4": return ["Ich habe die Stadt angerufen. Nur damit Sie es wissen.", "Die haben gelacht. Gelacht!"]
-		"k5": return ["Mein Schwager wohnt in Köln. Ich hab ihm erzählt, Ihr Loch ist tiefer als der Dom hoch ist.", "Er hat aufgelegt."]
-		"k6": return ["Darf ich mal runterschauen?", "…", "……", "Ich geh jetzt besser rein."]
-		"post": return ["Einschreiben vom Bauamt für Sie. Bitte hier unterschreiben.", "„Ihr Vorhaben ‚Gartenloch, Tiefe unbekannt‘ ist genehmigungspflichtig. Bearbeitungsgebühr: 50 €.“"]
+		"k3": return ["Ist das Grundwasser da unten? Mein Keller ist seit Dienstag feucht.", "Die Forelle im Heizungskeller ist bestimmt Zufall."]
+		"k4": return ["Ich habe die Stadt angerufen. Nur damit Sie es wissen.", "Die haben gelacht. Dann haben sie mich mit dem Grünflächenamt verbunden. Die haben auch gelacht."]
+		"k5": return ["Mein Schwager wohnt in Köln. Ich hab ihm erzählt, Ihr Loch ist tiefer als der Dom hoch ist.", "Er sagt, das zählt nicht, weil Ihr Loch keine Glocken hat."]
+		"k6": return ["Darf ich mal runterschauen?", "…", "……", "Mein Hut ist da unten. Behalten Sie ihn. Ich geh jetzt rein."]
+		"post": return ["Einschreiben vom Bauamt. Unterschreiben Sie hier, hier und auf dem Zwerg.", "„Ihr Vorhaben ‚Gartenloch, Tiefe unbekannt‘ ist genehmigungspflichtig. Bearbeitungsgebühr: 50 €.“"]
 		"geo": return ["Dr. Weber, Geologie. Ihr Loch geht gerade an der Uni herum!", "Sie sind bald im Sandstein, da liegen Ammoniten. Bringen Sie mir einen, dann zahle ich 600 €.", "Und ich zeige Ihnen, wie man Fossilien findet."]
 		"geodone": return ["Ein Ammonit! Schauen Sie sich diese Windungen an.", "Hier sind 600 €. Und nehmen Sie meinen Geologenhammer: Ab jetzt finden Sie doppelt so oft etwas."]
 		"amt":
 			if flag("permit"):
-				return ["Schulz, Bauamt. Routinekontrolle.", "Gebühr bezahlt, Absperrung … na ja. Alles in Ordnung.", "Für so viel Bürgerengagement gibt es sogar Fördergeld: 500 €."]
-			return ["Schulz, Bauamt. Sie haben auf unser Schreiben nicht reagiert.", "Das macht ein Ordnungsgeld von 200 €. Und stellen Sie bitte ein Schild auf."]
+				return ["Schulz, Bauamt. Routinekontrolle.", "Gebühr bezahlt. Absperrung: ein Gartenzwerg mit Helm. Na ja. Er trägt ihn vorschriftsmäßig.", "Für so viel Bürgerengagement gibt es sogar Fördergeld: 500 €."]
+			return ["Schulz, Bauamt. Sie haben auf unser Schreiben nicht reagiert.", "Das Schreiben lag übrigens im Loch. Ich habe es gesehen. 200 € Ordnungsgeld, bitte."]
 		"press": return ["Aydın, Lokalzeitung. Die ganze Straße redet über Ihr Loch.", "Was machen Sie hier eigentlich?"]
 		"mole": return ["Ein sehr alter Maulwurf schiebt sich aus der Wand und blinzelt dich an.", "„Ihr Menschen grabt immer so laut.“", "„Aber ihr grabt tief. Das gefällt mir. Ich helfe dir.“"]
 	return []
 
 func enc_reply(id: String, choice: int) -> Array:
 	match id:
-		"kq": return ["Das wäre wunderbar. Er ist golden, innen steht „H & K 1962“.", "Der müsste so ab zehn Metern liegen. Der Boden hier wandert ja."] if choice == 0 else ["Na gut. War ja nur eine Frage."]
-		"post": return ["Ordnung muss sein. Schönen Tag noch!"] if choice == 0 else ["Das hab ich jetzt nicht gesehen."]
-		"press": return ["… Nach Neuseeland. Das kommt auf die Titelseite!", "Unsere Leser werden Ihnen bestimmt etwas spenden."] if choice == 0 else ["Okay … ich schreibe einfach „Anwohner gräbt“."]
+		"kq": return ["Das wäre wunderbar. Er ist golden, innen steht „H & K 1962“.", "Der müsste so ab zehn Metern liegen. Der Boden hier wandert ja."] if choice == 0 else ["Na gut. Dann sag ich Hannelore eben weiter, er ist beim Juwelier. Seit 1987."]
+		"post": return ["Ordnung muss sein. Schönen Tag noch!"] if choice == 0 else ["Das hab ich jetzt nicht gesehen. Das Bauamt sieht sowas immer."]
+		"press": return ["… Nach Neuseeland. Das kommt auf die Titelseite!", "Unsere Leser werden Ihnen bestimmt etwas spenden."] if choice == 0 else ["Aha. Ich schreibe einfach „Anwohner gräbt“. Montags ist eh nie was los."]
 	return []
 
 ## Folgen eines Gesprächs. choice = -1, wenn es keine Auswahl gab.
@@ -278,7 +287,7 @@ func side_lines() -> Array:
 		out.append(tr("★ Dr. Weber den Ammoniten zeigen") if book.has("ammonit") else tr("★ Einen Ammoniten für Dr. Weber finden"))
 	for npc in ["kruger", "post", "geo", "amt", "press"]:
 		if not pending_for(npc).is_empty():
-			out.append(tr("★ Jemand im Garten will mit dir reden (!)"))
+			out.append(tr("★ Jemand im Garten will mit dir reden"))
 			break
 	return out
 
@@ -310,16 +319,16 @@ var RARITY: Array = [
 ]
 # layers = in welchen Schichten (Index in LAYERS) das Stück vorkommt
 var FINDS: Array = [
-	{"id": "kiesel", "name": "Kieselstein", "r": 0, "val": 3, "layers": [0, 1, 2, 3]},
-	{"id": "scherbe", "name": "Glasscherbe", "r": 0, "val": 4, "layers": [0, 1]},
-	{"id": "muenze", "name": "Alte Münze", "r": 1, "val": 25, "layers": [0, 1]},
-	{"id": "hufeisen", "name": "Hufeisen", "r": 1, "val": 30, "layers": [0, 1]},
-	{"id": "achat", "name": "Achat", "r": 1, "val": 45, "layers": [1, 2]},
-	{"id": "haizahn", "name": "Haizahn", "r": 2, "val": 120, "layers": [1, 2]},
-	{"id": "ammonit", "name": "Ammonit", "r": 2, "val": 160, "layers": [2]},
-	{"id": "kristall", "name": "Bergkristall", "r": 2, "val": 200, "layers": [2, 3]},
-	{"id": "gold", "name": "Goldnugget", "r": 3, "val": 600, "layers": [1, 2, 3]},
-	{"id": "dino", "name": "Dinosaurier-Knochen", "r": 3, "val": 900, "layers": [2]},
+	{"id": "kiesel", "name": "Kieselstein", "fact": "Ein Stein. Herzlichen Glückwunsch.", "r": 0, "val": 3, "layers": [0, 1, 2, 3]},
+	{"id": "scherbe", "name": "Glasscherbe", "fact": "War mal eine Pfandflasche. 8 Cent, verjährt.", "r": 0, "val": 4, "layers": [0, 1]},
+	{"id": "muenze", "name": "Alte Münze", "fact": "Zehn Pfennig. Der Automat nimmt sie nicht.", "r": 1, "val": 25, "layers": [0, 1]},
+	{"id": "hufeisen", "name": "Hufeisen", "fact": "Bringt Glück. Dem Pferd eher nicht.", "r": 1, "val": 30, "layers": [0, 1]},
+	{"id": "achat", "name": "Achat", "fact": "Außen Kartoffel, innen Achat.", "r": 1, "val": 45, "layers": [1, 2]},
+	{"id": "haizahn", "name": "Haizahn", "fact": "Hier war mal Meer. Der Hai ist umgezogen.", "r": 2, "val": 120, "layers": [1, 2]},
+	{"id": "ammonit", "name": "Ammonit", "fact": "Sag vor Dr. Weber niemals „Schnecke“ dazu.", "r": 2, "val": 160, "layers": [2]},
+	{"id": "kristall", "name": "Bergkristall", "fact": "Heilt laut Internet alles.", "r": 2, "val": 200, "layers": [2, 3]},
+	{"id": "gold", "name": "Goldnugget", "fact": "Bitte nicht dem Finanzamt zeigen.", "r": 3, "val": 600, "layers": [1, 2, 3]},
+	{"id": "dino", "name": "Dinosaurier-Knochen", "fact": "Krügers Dackel hat Interesse angemeldet.", "r": 3, "val": 900, "layers": [2]},
 ]
 var SONAR_KINDS: Array = [
 	{"id": "metall", "name": "Metallsignal", "pool": ["muenze", "hufeisen", "gold"]},
@@ -431,25 +440,36 @@ func streak_mult() -> float:
 func fmt_x(v: float) -> String:
 	return "×" + fmt_num(v, 1)
 
+## Kassenbon vom Container: feste Breite, die Schrift ist dicktengleich.
+const BON_W := 32
+const BON_FOOT := ["Umtausch von Erde ausgeschlossen", "Es bediente Sie: niemand", "Beehren Sie uns tiefer", "Pfand auf Regenwürmer: 0 €", "Bon bitte nicht vergraben"]
+
+func _bon_row(left: String, right: String) -> String:
+	return left + " ".repeat(maxi(1, BON_W - left.length() - right.length())) + right
+
+func _bon_mid(t: String) -> String:
+	return " ".repeat(maxi(0, (BON_W - t.length()) / 2)) + t
+
 ## Verkauft den Eimer mit allen Boni. knapp = mit fast leerer Lampe oben angekommen.
 func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	if load_kg <= 0.0:
 		return
-	var mults := PackedStringArray()
+	var bon := PackedStringArray([_bon_mid(tr("CONTAINER SÜD")), _bon_mid(tr("Wir nehmen alles. Außer Beton.")), "-".repeat(BON_W)])
+	bon.append(_bon_row(tr("Gang %d, %s kg") % [trips + 1, fmt_num(load_kg, 1)], fmt_eur(roundf(load_val))))
 	var m := 1.0
 	var deep := depth_bonus(under_t)
 	if deep > 1.0:
 		m *= deep
-		mults.append(tr("Tiefenbonus") + " " + fmt_x(deep))
+		bon.append(_bon_row(tr("Tiefenbonus"), fmt_x(deep)))
 	if streak > 0:
 		m *= streak_mult()
-		mults.append(tr("Serie") + " " + fmt_x(streak_mult()))
+		bon.append(_bon_row(tr("Treuepunkte, Serie %d") % streak, "×" + fmt_num(streak_mult(), 2)))
 	if knapp:
 		m *= 1.5
-		mults.append(tr("Knapp ×1,5"))
+		bon.append(_bon_row(tr("Nervenkitzel"), fmt_x(1.5)))
 	if flag("famous"):
 		m *= 1.15
-		mults.append(tr("Leserspenden +15 %"))
+		bon.append(_bon_row(tr("Leserspenden"), "+15 %"))
 	var total := roundf(load_val * m)
 	eur += total
 	total_eur += total
@@ -457,11 +477,13 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	streak += 1
 	sold_kg += load_kg
 	best_load = maxf(best_load, load_kg)
-	var extra := "" if mults.is_empty() else "  (" + " · ".join(mults) + ")"
-	toast.emit(tr("Gang %d: %s kg Aushub = %s%s") % [trips, fmt_num(load_kg, 1), fmt_eur(total), extra], "money")
+	bon.append("-".repeat(BON_W))
+	bon.append(_bon_row(tr("SUMME"), fmt_eur(total)))
+	bon.append(_bon_mid(tr(BON_FOOT[trips % BON_FOOT.size()])))
+	toast.emit("\n".join(bon), "bon")
 	Sfx.play("coins")
 	if knapp:
-		toast.emit("KNAPP GESCHAFFT! Der ganze Gang zählt ×1,5.", "gold")
+		toast.emit("Knapp geschafft! Der ganze Gang zählt ×1,5.", "gold")
 	if total > best_trip:
 		if trips > 1:
 			toast.emit(tr("Neuer Rekord-Gang: %s!") % fmt_eur(total), "money")
@@ -518,7 +540,7 @@ func check_quests() -> void:
 			q_done[q["id"]] = true
 			eur += float(q["r"])
 			total_eur += float(q["r"])
-			toast.emit(tr("Auftrag erledigt: %s  ·  +%s") % [tr(q["t"]), fmt_eur(q["r"])], "big")
+			toast.emit(tr("Abgehakt: %s. Dafür gibt es %s.") % [tr(q["t"]), fmt_eur(q["r"])], "big")
 			Sfx.play("quest")
 
 func quest_lines() -> Array:
@@ -698,7 +720,7 @@ func fmt_num(v: float, decimals: int = 0) -> String:
 
 func fmt_eur(v: float) -> String:
 	var s := fmt_num(floorf(v))
-	return "€" + s if Lang.is_en() else s + " €"
+	return "€" + s if Lang.is_en() else s + "\u00a0€"   # geschütztes Leerzeichen, damit das € nicht allein umbricht
 
 func fmt_len(m: float) -> String:
 	if m < 1.0:

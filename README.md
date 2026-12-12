@@ -34,19 +34,23 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/main.gd` | Baut die Welt auf und führt die Spielschleife aus. |
 | `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle und Leiter. |
 | `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern. |
-| `scripts/hud.gd` | Anzeige: Tiefe, Kasse, Eimer, Lampe, Hinweise und Meldungen. |
-| `scripts/workbench_ui.gd` | Werkbank zum Aufrüsten, Helfer und Sammelbuch. |
+| `scripts/hud.gd` | Anzeige: Pappschild mit Tiefe und Kasse, Auftragszettel, Haftzettel und Kassenbons. |
+| `scripts/workbench_ui.gd` | Werkbank: Baumarktprospekt (Ausrüstung, Helfer) und Sammelalbum. |
 | `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
-| `scripts/gauge.gd` | Tiefenleiste im HUD und Querschnitt-Tafel im Garten. |
+| `scripts/gauge.gd` | Tiefenleiste als Zollstock im HUD und Querschnitt-Tafel im Garten. |
 | `scripts/sfx.gd` | Alle Töne, im Code erzeugt. Als Autoload `Sfx` erreichbar. |
 | `scripts/music.gd` | Musik aus vier Spuren und die Lautstärken. Als Autoload `Music` erreichbar. |
-| `scripts/menu.gd` | Startbildschirm und Pausenmenü. |
+| `scripts/menu.gd` | Startbildschirm und Pausenmenü als Bauantrag. |
+| `scripts/paper.gd`, `scripts/paper_box.gd` | Baukasten für die Oberfläche: Schriften, Papiersorten, Knöpfe, Regler. |
+| `scripts/doodle.gd` | Alle Kritzelzeichnungen (Werkzeug, Funde, Porträts) als kurze Strichlisten. |
+| `scripts/craft.gd` | Schiefe, geschnitzt wirkende Formen und daraus Figuren, Gartenzwerge, Schilder, Schuppen. |
 | `scripts/lang.gd` | Sprachwahl, merkt sich die Sprache. Als Autoload `Lang` erreichbar. |
 | `scripts/lang_en.gd` | Alle englischen Texte, mit dem deutschen Text als Schlüssel. |
 | `scripts/look.gd` | Hilfen für den Look: Modelle laden und umfärben, stilisierte Bodenmaterialien. |
 | `shaders/stylized_ground.gdshader` | Macht aus Foto-Texturen gezeichnet wirkenden Boden mit echtem Relief. |
 | `assets/models/` | 3D-Modelle von Kenney (Nature Kit, Survival Kit, City Kit Suburban). |
 | `assets/textures/` | Boden- und Gesteinstexturen von Poly Haven (Farbe und Relief, 1K). |
+| `assets/fonts/` | Drei Schriften: Handschrift, Werbeschrift, Kassenbon. |
 | `assets/music/` | Die vier Musikspuren: Garten, Loch, Tiefe, Lampe. |
 | `tools/musik.mjs` | Erzeugt die Musikspuren neu (braucht Node und ffmpeg): `node tools/musik.mjs` |
 | `scenes/main.tscn` | Startszene, lädt `main.gd`. |
@@ -63,6 +67,14 @@ Deutsche Texte stehen direkt im Code und sind zugleich der Schlüssel für die �
 2. Denselben Text in `scripts/lang_en.gd` mit der englischen Fassung eintragen.
 
 Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ändern, sonst erscheint er im englischen Spiel auf Deutsch.
+
+### Damit es nicht nach KI aussieht
+
+- Oberfläche nur aus Dingen, die es auf dieser Baustelle gibt: Zettel, Pappe, Bon, Prospekt. Neue Fenster mit `Paper.box()`, `Paper.label()` und `Paper.button()` bauen, keine dunklen runden Kästen.
+- Beschriftungen in der Welt stehen auf Schildern (`Craft.sign_board()`), sie schweben nicht.
+- Formen aus `Craft.box/cyl/ball` statt glatter Grundkörper, zum Schluss `Craft.bake()` für die Bildrate.
+- Texte konkret und trocken. Keine Punkte als Trenner, keine Großbuchstaben als Überschrift, ein Witz pro Text reicht.
+- Englische Texte dürfen einen anderen Witz haben. Auf dem Kassenbon passen 32 Zeichen in eine Zeile.
 
 ## Stand
 
@@ -84,12 +96,16 @@ Wer einen deutschen Text ändert, muss auch den Schlüssel in `lang_en.gd` ände
 
 **Paket 8 (fertig):** Eigene Musik aus vier Spuren, die im selben Takt laufen und ineinander blenden: oben der Garten, unten das Loch, ab 15 m kommt die Tiefe dazu, bei schwachem Licht ein tickender Puls. Regler für Musik und Geräusche im Menü.
 
+**Paket 9 (fertig):** Anti-KI-Paket. Oberfläche aus Papier und Pappe mit Kritzelzeichnungen, Kassenbon beim Verkaufen, Figuren mit Gesichtern, bewohnter Garten mit Nachbargrundstück, Straße und Hügeln, 16 Kuriositäten in der Schachtwand, überarbeitete Texte. Pro Meilenstein steht ein Gartenzwerg mehr am Loch. Sie drehen sich nur um, wenn keiner hinsieht.
+
 **Offen für Kapitel 1:**
 - Echte Aufnahmen statt erzeugter Töne
 
 Danach Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
 
 ## Fremde Inhalte
+
+Die Schriften stehen unter der **SIL Open Font License** (auch kommerziell nutzbar, Lizenztexte liegen daneben): Patrick Hand (Patrick Wagesreiter), Bowlby One (Vernon Adams), Courier Prime (Alan Dague-Greene).
 
 Alle Modelle und Texturen stehen unter **CC0** (gemeinfrei, auch kommerziell nutzbar, ohne Namensnennung). Wir nennen die Quellen trotzdem gern:
 

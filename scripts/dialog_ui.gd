@@ -9,48 +9,43 @@ var lines: Array = []
 var idx := 0
 var stage := "lines"     # lines, choose, reply
 
-var panel: PanelContainer
+const Paper := preload("res://scripts/paper.gd")
+const Doodle := preload("res://scripts/doodle.gd")
+
+var panel: HBoxContainer
+var face: Control
 var who_l: Label
 var text_l: Label
 var choice_box: VBoxContainer
 var hint_l: Label
 
 
+## Links ein gekritzeltes Porträt, rechts der Zettel mit dem Gesagten.
 func _ready() -> void:
 	layer = 5
-	panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color("#211913")
-	sb.border_color = Color("#f2c14e")
-	sb.border_width_top = 3
-	sb.set_corner_radius_all(12)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.custom_minimum_size = Vector2(620, 0)
+	panel = HBoxContainer.new()
+	panel.add_theme_constant_override("separation", 12)
 	add_child(panel)
+	var photo := PanelContainer.new()
+	photo.add_theme_stylebox_override("panel", Paper.box("karte", 14.0))
+	photo.size_flags_vertical = Control.SIZE_SHRINK_END
+	panel.add_child(photo)
+	face = Doodle.make("kruger", 140, photo)
+	face.weight = 3.0
+	var sheet := PanelContainer.new()
+	var sb := Paper.box("papier", 20.0)
+	sb.tape = true
+	sheet.add_theme_stylebox_override("panel", sb)
+	panel.add_child(sheet)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 8)
-	panel.add_child(v)
-	who_l = Label.new()
-	who_l.add_theme_font_size_override("font_size", 14)
-	who_l.add_theme_color_override("font_color", Color("#f2c14e"))
-	v.add_child(who_l)
-	text_l = Label.new()
-	text_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text_l.custom_minimum_size = Vector2(584, 0)
-	text_l.add_theme_font_size_override("font_size", 18)
-	text_l.add_theme_color_override("font_color", Color("#f2e7d9"))
-	v.add_child(text_l)
+	sheet.add_child(v)
+	who_l = Paper.label(v, "", 19, Paper.RED, Paper.FAT)
+	text_l = Paper.wrap(Paper.label(v, "", 27), 600)
 	choice_box = VBoxContainer.new()
-	choice_box.add_theme_constant_override("separation", 6)
+	choice_box.add_theme_constant_override("separation", 8)
 	v.add_child(choice_box)
-	hint_l = Label.new()
-	hint_l.add_theme_font_size_override("font_size", 12)
-	hint_l.add_theme_color_override("font_color", Color("#a99686"))
-	v.add_child(hint_l)
+	hint_l = Paper.label(v, "", 17, Paper.FADED)
 	visible = false
 
 
@@ -119,6 +114,9 @@ func _finish() -> void:
 
 func _render() -> void:
 	who_l.text = Game.NPCS[enc_data["npc"]]["name"]
+	face.kind = enc_data["npc"]
+	face.pivot_offset = face.size / 2.0
+	face.rotation = 0.05 if idx % 2 == 0 else -0.05   # wackelt bei jedem Satz ein bisschen
 	for c in choice_box.get_children():
 		choice_box.remove_child(c)
 		c.queue_free()
@@ -126,12 +124,9 @@ func _render() -> void:
 		text_l.text = lines[lines.size() - 1]
 		var choices: Array = enc_data["choices"]
 		for i in choices.size():
-			var b := Button.new()
-			b.text = "%d   %s" % [i + 1, tr(choices[i])]
+			var b := Paper.button(choice_box, "%d   %s" % [i + 1, tr(choices[i])], 22)
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.custom_minimum_size = Vector2(0, 38)
 			b.pressed.connect(choose.bind(i))
-			choice_box.add_child(b)
 		hint_l.text = "Wähle mit Taste 1 oder 2."
 	else:
 		text_l.text = lines[idx]
@@ -143,7 +138,7 @@ func _process(_delta: float) -> void:
 	if not visible:
 		return
 	var vp := get_viewport().get_visible_rect().size
-	panel.position = Vector2((vp.x - panel.size.x) / 2.0, vp.y - panel.size.y - 70.0)
+	panel.position = Vector2((vp.x - panel.size.x) / 2.0, vp.y - panel.size.y - 60.0)
 
 
 func _unhandled_input(event: InputEvent) -> void:

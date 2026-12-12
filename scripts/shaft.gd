@@ -4,6 +4,8 @@ extends Node3D
 ## liegen (triplanar), verzerren sie dabei nicht und wandern nicht mit.
 
 const Look := preload("res://scripts/look.gd")
+const Craft := preload("res://scripts/craft.gd")
+const Paper := preload("res://scripts/paper.gd")
 const RUNG_STEP := 0.33
 const LADDER_TOP := 1.2
 
@@ -20,6 +22,27 @@ const SIGN_ANGLE := 0.5
 const LANDMARK_ANGLE := -0.9
 var mark_idx := 0
 var landmark_idx := 0
+var odd_idx := 0
+
+# Was sonst noch in der Wand steckt: Tiefe, Art oder Ding, Text, Größe, Schrifthöhe, Winkel
+const ODD := [
+	[2.6, "fenster", "Krüger, Keller.\nBitte nicht reinschauen.", Vector2(0.9, 0.3), 0.11, 1.5],
+	[4.0, "pappe", "Nico war hier.\nUnd Mama weiß es nicht.", Vector2(0.95, 0.34), 0.13, -2.2],
+	[6.2, "zwerg", "", Vector2.ZERO, 0.0, 2.3],
+	[9.0, "blech", "Sie verlassen jetzt den Garten", Vector2(1.0, 0.36), 0.12, 3.1],
+	[17.0, "truhe", "War schon leer.\nGruß, Blackbeard", Vector2(0.8, 0.3), 0.12, -1.9],
+	[27.0, "amtlich", "Handyempfang endet hier", Vector2(0.8, 0.36), 0.12, 2.0],
+	[45.0, "gruen", "NOTAUSGANG: oben", Vector2(1.0, 0.36), 0.13, -2.3],
+	[66.0, "tuer", "Bitte klopfen", Vector2(0.5, 0.16), 0.1, 2.5],
+	[85.0, "gelb", "Umleitung.\nWeiter nach unten.", Vector2(1.0, 0.4), 0.13, 1.4],
+	[115.0, "pappe", "Vermisst: rote Schaufel.\nFinderlohn: ein Eis", Vector2(1.0, 0.38), 0.13, -2.0],
+	[140.0, "blech", "Tiefgarage besetzt", Vector2(0.95, 0.3), 0.13, 2.2],
+	[210.0, "amtlich", "Aufzug außer Betrieb. Nächste Wartung: ja", Vector2(0.95, 0.4), 0.11, -2.4],
+	[280.0, "holz", "Ab hier Dialekt", Vector2(0.95, 0.3), 0.15, 1.9],
+	[420.0, "gelb", "Bitte nicht rufen. Hier schläft wer.", Vector2(1.05, 0.42), 0.12, -1.8],
+	[540.0, "holz", "Letzte Toilette vor dem Erdkern", Vector2(1.0, 0.4), 0.14, 2.4],
+	[690.0, "amtlich", "Sie haben 0,005 % geschafft. Weiter so.", Vector2(0.95, 0.4), 0.11, -2.2],
+]
 var landmark_labels: Array = []   # [Label3D, Meilenstein], für den Sprachwechsel
 
 
@@ -114,39 +137,73 @@ func _update_signs(d: float) -> void:
 	while mark_idx < MARK_DEPTHS.size() and d >= float(MARK_DEPTHS[mark_idx]) + 0.4:
 		var md: float = MARK_DEPTHS[mark_idx]
 		mark_idx += 1
-		var plate := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.48, 0.21, 0.02)
-		plate.mesh = bm
-		var pm := StandardMaterial3D.new()
-		pm.albedo_color = Color("#1d1007")
-		plate.material_override = pm
-		_place_on_wall(plate, SIGN_ANGLE, -md + 0.35, 0.03)
-		var l := Label3D.new()
-		l.text = "-%s m" % Game.fmt_num(md)
-		l.font_size = 44
-		l.pixel_size = 0.004
-		l.modulate = Color("#f2c14e")
-		l.outline_size = 0
-		_place_on_wall(l, SIGN_ANGLE, -md + 0.35, 0.045)
-	# Wahrzeichen: große, leuchtende Schilder
+		var plate := Craft.sign_board("%s m" % Game.fmt_num(md), Vector2(0.46, 0.22), 0.17, "holz", 0.0, Paper.FAT)
+		_place_on_wall(plate, SIGN_ANGLE, -md + 0.35, 0.05)
+		plate.rotation.z = 0.05 if mark_idx % 2 == 0 else -0.07
+	# Wahrzeichen: beschriftete Pappen
 	var landmarks: Array = Game.MILESTONES.filter(func(m): return m.has("name") and float(m["d"]) >= 5.0)
 	while landmark_idx < landmarks.size() and d >= float(landmarks[landmark_idx]["d"]) + 0.6:
 		var m: Dictionary = landmarks[landmark_idx]
 		landmark_idx += 1
-		var l := Label3D.new()
-		l.text = _landmark_text(m)
-		landmark_labels.append([l, m])
-		l.font_size = 56
-		l.pixel_size = 0.005
-		l.modulate = Color("#7fd0ff")
-		l.outline_size = 10
-		l.outline_modulate = Color("#0c2233")
-		_place_on_wall(l, LANDMARK_ANGLE, -float(m["d"]) + 1.6, 0.04)
+		var b := Craft.sign_board(_landmark_text(m), Vector2(1.2, 0.5), 0.19, "pappe")
+		landmark_labels.append([b.get_meta("label"), m])
+		_place_on_wall(b, LANDMARK_ANGLE, -float(m["d"]) + 1.6, 0.13)
+		b.rotation.z = -0.04
+	while odd_idx < ODD.size() and d >= float(ODD[odd_idx][0]) + 0.5:
+		_add_odd(ODD[odd_idx])
+		odd_idx += 1
+
+
+## Kuriositäten in der Wand. Wer gräbt, findet nicht nur Erde.
+func _add_odd(o: Array) -> void:
+	var y := -float(o[0]) + 1.2
+	var g := Node3D.new()
+	var dy := 0.0
+	var style: String = o[1]
+	match style:
+		"fenster":
+			Craft.box(g, Vector3(0.8, 0.5, 0.08), Color("#d9d4c6"), Vector3.ZERO)
+			var glow := Craft.box(g, Vector3(0.68, 0.38, 0.02), Color("#ffd98a"), Vector3(0, 0, 0.04))
+			glow.material_override = Craft.flat(Color("#ffc766"), 0.9)
+			# Regal mit Einmachgläsern als Schatten
+			Craft.box(g, Vector3(0.68, 0.02, 0.01), Color("#5a3a1a"), Vector3(0, -0.06, 0.055))
+			for i in 4:
+				Craft.cyl(g, 0.035, 0.04, 0.1, Color("#6b3a1c"), Vector3(-0.24 + i * 0.15, 0.005, 0.06))
+			for x in [-0.2, 0.0, 0.2]:
+				Craft.box(g, Vector3(0.02, 0.4, 0.02), Color("#3a3a3c"), Vector3(x, 0, 0.1))
+			style = "pappe"
+			dy = -0.5
+		"zwerg":
+			# Ein Zwerg vom Vorbesitzer, kopfüber
+			var z := Craft.gnome("schaufel", Color("#7b8f6a"))
+			z.rotation = Vector3(0.25, 0, PI - 0.2)
+			z.position = Vector3(0, 0.4, 0.02)
+			g.add_child(z)
+			_place_on_wall(g, o[5], y, 0.0)
+			return
+		"truhe":
+			var t := Look.model("survival/chest", 1.6)
+			t.position = Vector3(0, 0.2, -0.05)
+			t.rotation.z = 0.2
+			g.add_child(t)
+			style = "pappe"
+		"tuer":
+			Craft.box(g, Vector3(0.82, 1.5, 0.08), Color("#5a3a22"), Vector3(0, 0.1, 0))
+			Craft.box(g, Vector3(0.7, 1.4, 0.05), Color("#9c3b2c"), Vector3(0, 0.08, 0.05))
+			Craft.ball(g, 0.035, Color("#d9b45a"), Vector3(0.26, 0.02, 0.1))
+			Craft.box(g, Vector3(0.2, 0.05, 0.02), Color("#d9b45a"), Vector3(0, -0.2, 0.08))
+			Craft.box(g, Vector3(0.75, 0.03, 0.3), Color("#8a7a4a"), Vector3(0, -0.66, 0.15))
+			style = "holz"
+			dy = 0.45
+	var b := Craft.sign_board(o[2], o[3], o[4], style)
+	b.position = Vector3(0, dy, 0.09 if dy != 0.0 else 0.0)
+	b.rotation.z = 0.04 if int(o[0]) % 2 == 0 else -0.05
+	g.add_child(b)
+	_place_on_wall(Craft.bake(g), o[5], y, 0.1)
 
 
 func _landmark_text(m: Dictionary) -> String:
-	return "-%s m\n%s" % [Game.fmt_num(float(m["d"])), tr(m["name"]).to_upper()]
+	return "%s\n%s m" % [tr(m["name"]), Game.fmt_num(float(m["d"]))]
 
 
 func _notification(what: int) -> void:

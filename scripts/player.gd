@@ -9,6 +9,7 @@ signal arrived_bottom
 signal descend_started
 
 const Look := preload("res://scripts/look.gd")
+const Craft := preload("res://scripts/craft.gd")
 const LOOK_SPEED := 0.0022
 const RUNG_STEP := 0.33
 
@@ -208,28 +209,50 @@ func _make_tool() -> Node3D:
 		holder.visible = false
 		g.add_child(holder)
 		tools.append(holder)
-	_add_tool_model(0, "survival/tool-shovel", 2.4, 0.0)
-	_add_tool_model(1, "survival/tool-shovel-upgraded", 3.0, 0.0)
-	_add_tool_model(2, "survival/tool-pickaxe-upgraded", 3.0, PI / 2.0)
+	_make_toy_shovel(tools[0])
+	_add_tool_model(1, "survival/tool-shovel-upgraded", 2.2, 0.0)
+	_add_tool_model(2, "survival/tool-pickaxe-upgraded", 2.3, PI / 2.0)
 	# Presslufthammer
 	var jack := tools[3]
-	for part in [
-		[Vector3(0.12, 0.34, 0.12), Color("#e0a21c"), Vector3(0, 0.0, -0.1)],
-		[Vector3(0.36, 0.05, 0.05), Color("#2b2b2b"), Vector3(0, 0.2, -0.1)],
-		[Vector3(0.05, 0.12, 0.05), Color("#2b2b2b"), Vector3(0.16, 0.14, -0.1)],
-		[Vector3(0.05, 0.12, 0.05), Color("#2b2b2b"), Vector3(-0.16, 0.14, -0.1)],
-		[Vector3(0.03, 0.22, 0.03), Color("#9aa0a6"), Vector3(0, -0.28, -0.1)],
-	]:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = part[0]
-		mi.mesh = bm
-		mi.material_override = Look.flat(part[1], 0.5)
-		mi.position = part[2]
-		jack.add_child(mi)
+	Craft.cyl(jack, 0.065, 0.055, 0.34, Color("#d99a1b"), Vector3(0, 0, -0.1))
+	Craft.cyl(jack, 0.045, 0.06, 0.06, Color("#3a3a3c"), Vector3(0, 0.19, -0.1))
+	Craft.box(jack, Vector3(0.36, 0.045, 0.045), Color("#3a3a3c"), Vector3(0, 0.22, -0.1))
+	Craft.cyl(jack, 0.02, 0.012, 0.26, Color("#8b9299"), Vector3(0, -0.29, -0.1))
+	Craft.box(jack, Vector3(0.1, 0.06, 0.01), Color("#f3eee2"), Vector3(0, 0.02, -0.035))
+	for x in [-0.15, 0.15]:
+		_make_glove(jack, Vector3(x, 0.22, -0.1), 0.0)
 	jack.position = Vector3(-0.08, 0.05, -0.05)
 	jack.rotation.x = -0.35
 	return g
+
+
+## Kinderschaufel aus Plastik, rot und gelb.
+func _make_toy_shovel(h: Node3D) -> void:
+	var g := Node3D.new()
+	g.rotation = Vector3(2.35, 0.35, -0.2)
+	g.position = Vector3(0.0, -0.02, -0.05)
+	h.add_child(g)
+	Craft.cyl(g, 0.018, 0.02, 0.32, Color("#f2c23a"), Vector3(0, 0, 0))
+	Craft.cyl(g, 0.018, 0.018, 0.12, Color("#f2c23a"), Vector3(0, 0.17, 0), Vector3(0, 0, PI / 2.0))
+	Craft.box(g, Vector3(0.14, 0.17, 0.016), Color("#d8402c"), Vector3(0, -0.23, 0))
+	Craft.box(g, Vector3(0.09, 0.06, 0.016), Color("#d8402c"), Vector3(0, -0.335, 0))
+	for x in [-0.07, 0.07]:
+		Craft.box(g, Vector3(0.014, 0.17, 0.045), Color("#c23624"), Vector3(x, -0.23, 0.016))
+	_make_glove(h, Vector3(0.0, -0.06, 0.01), 0.1)
+
+
+## Gartenhandschuh um den Stiel: Handrücken, vier Finger, Daumen, Bündchen.
+func _make_glove(parent: Node3D, pos: Vector3, tilt: float) -> void:
+	var g := Node3D.new()
+	g.position = pos
+	g.rotation.z = tilt
+	parent.add_child(g)
+	var c := Color("#6f8f4e")
+	Craft.ball(g, 0.048, c, Vector3(0.012, 0, 0.03), Vector3(0.9, 1.05, 0.75))
+	for i in 4:
+		Craft.ball(g, 0.019, c.lightened(0.06), Vector3(-0.03, 0.033 - i * 0.022, 0.012), Vector3(1.5, 0.85, 1.2))
+	Craft.ball(g, 0.02, c.lightened(0.06), Vector3(0.0, 0.055, 0.0), Vector3(0.9, 1.5, 0.9))
+	Craft.cyl(g, 0.032, 0.036, 0.05, Color("#a88a52"), Vector3(0.04, -0.045, 0.05), Vector3(0.5, 0, 0.6))
 
 
 func _add_tool_model(i: int, path: String, scale: float, turn: float) -> void:
@@ -238,6 +261,7 @@ func _add_tool_model(i: int, path: String, scale: float, turn: float) -> void:
 	m.rotation = Vector3(0.55, turn, 0.0)
 	m.position = Vector3(-0.05, -0.32, -0.25)
 	tools[i].add_child(m)
+	_make_glove(tools[i], Vector3(-0.04, -0.06, -0.08), 0.1)
 
 
 ## Zeigt das Werkzeug der aktuellen Stufe.
@@ -252,18 +276,18 @@ func set_tool(tier: int) -> void:
 ## Eimer unten links im Bild, füllt sich sichtbar mit Erde.
 func _make_bucket() -> Node3D:
 	var g := Node3D.new()
-	g.add_child(Look.model("survival/bucket", 1.6))
+	g.add_child(Look.model("survival/bucket", 1.4))
 	bucket_fill = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
-	cm.top_radius = 0.1
-	cm.bottom_radius = 0.085
-	cm.height = 0.02
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.006
 	cm.radial_segments = 16
 	bucket_fill.mesh = cm
 	bucket_heap = MeshInstance3D.new()
 	var hm := SphereMesh.new()
-	hm.radius = 0.1
-	hm.height = 0.1
+	hm.radius = 1.0
+	hm.height = 1.0
 	hm.is_hemisphere = true
 	hm.radial_segments = 12
 	hm.rings = 4
@@ -277,10 +301,16 @@ func _make_bucket() -> Node3D:
 ## ratio 0..1, color = Farbe der aktuellen Schicht
 func set_bucket(ratio: float, color: Color) -> void:
 	bucket_fill.visible = ratio > 0.01
-	bucket_fill.position.y = 0.03 + ratio * 0.24
+	# Maße des Eimermodells: Boden bei 0 (Radius 0,084), Rand bei 0,168 (Radius 0,103)
+	var y := lerpf(0.02, 0.152, clampf(ratio, 0.0, 1.0))
+	var r := lerpf(0.084, 0.103, y / 0.168) * 0.94
+	bucket_fill.position.y = y
+	bucket_fill.scale = Vector3(r, 1.0, r)
 	var m := bucket_fill.material_override as StandardMaterial3D
 	if m == null or not m.albedo_color.is_equal_approx(color):
 		bucket_fill.material_override = Look.flat(color, 1.0)
 		bucket_heap.material_override = bucket_fill.material_override
 	bucket_heap.visible = ratio >= 0.999
-	bucket_heap.position.y = 0.27
+	# Randvoll: flacher Haufen, der unter dem Henkel bleibt
+	bucket_heap.position.y = y
+	bucket_heap.scale = Vector3(r, 0.05, r)

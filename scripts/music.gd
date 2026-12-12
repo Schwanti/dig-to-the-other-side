@@ -36,7 +36,10 @@ func _ready() -> void:
 	stream = AudioStreamSynchronized.new()
 	stream.stream_count = TRACKS.size()
 	for i in TRACKS.size():
-		var s: AudioStreamOggVorbis = load("res://assets/music/%s.ogg" % TRACKS[i])
+		var s := load("res://assets/music/%s.ogg" % TRACKS[i]) as AudioStreamOggVorbis
+		if s == null:
+			push_warning("Musikspur fehlt: " + TRACKS[i])
+			continue
 		s.loop = true
 		stream.set_sync_stream(i, s)
 		stream.set_sync_stream_volume(i, -80.0)

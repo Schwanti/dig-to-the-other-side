@@ -14,6 +14,7 @@ var tag: PanelContainer
 var depth_l: Label
 var layer_l: Label
 var next_l: Label
+var goal_l: Label            # wofür man gerade spart, ab Kapitel 2
 var money_l: Label
 var pig: Control
 var load_l: Label
@@ -65,6 +66,7 @@ func _ready() -> void:
 	depth_l.add_theme_constant_override("line_spacing", -8)
 	layer_l = Paper.label(v, "", 20, Paper.INK)
 	next_l = Paper.wrap(Paper.label(v, "", 18, Paper.RED), 258)
+	goal_l = Paper.wrap(Paper.label(v, "", 18, Paper.GREEN), 258)
 	var row := _row(v, "schwein")
 	pig = row[0]
 	money_l = Paper.label(row[1], "", 24, Paper.GREEN, Paper.FAT)
@@ -197,7 +199,7 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	load_bar.value = Game.load_kg / cap
 	load_bar.tone = C_CAUTION if full else Color("#7a5436")
 	# Lampe: bewusst keine Sekunden, nur eine Einschätzung des Rückwegs
-	lamp_l.text = tr("Lampe voll") if zone == "bereit" else tr("Rückweg: %s") % tr(zone)
+	lamp_l.text = Game.text("light_full") if zone == "bereit" else Game.text("light") % tr(Game.ch["texts"]["zones"][zone])
 	var lamp_color: Color = {"knapp": C_CAUTION, "riskant": C_WARN}.get(zone, C_GOOD)
 	lamp_l.add_theme_color_override("font_color", Paper.RED if zone == "riskant" else Paper.INK)
 	lamp_icon.value = Game.batt / Game.lamp_max()
@@ -211,7 +213,15 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	var nm := Game.next_milestone()
 	_optional(next_l, "" if nm.is_empty() else tr("Noch %s bis: %s") % [Game.fmt_len(float(nm["d"]) - Game.depth), tr(nm["name"])])
 	var rate: float = extra.get("helpers", 0.0)
-	_optional(helper_l, "" if rate <= 0.0 else tr("Helfer schaffen %s pro Sekunde") % Game.fmt_len(rate))
+	var sort: float = Game.sort_rate() * 60.0
+	var goal := Game.goal() if Game.in_capsule() else []
+	_optional(goal_l, "" if goal.is_empty() else (tr("Geld reicht für: %s") % tr(goal[0]) if goal[2] else tr("Noch %s bis: %s") % [Game.fmt_eur(goal[1] - Game.eur), tr(goal[0])]))
+	if Game.in_capsule() and rate > 0.0:
+		_optional(helper_l, tr("Kolonne: %s pro Sekunde, %s pro Minute") % [Game.fmt_len(Game.crew_speed()), Game.fmt_eur(roundf(Game.crew_eur() * 60.0 + sort))])
+	elif sort > 0.0:
+		_optional(helper_l, tr("Helfer im Garten: %s pro Minute") % Game.fmt_eur(roundf(sort)))
+	else:
+		_optional(helper_l, "" if rate <= 0.0 else tr("Helfer schaffen %s pro Sekunde") % Game.fmt_len(rate))
 	var bag_n: int = extra.get("bag", 0)
 	_optional(bag_l, "" if bag_n == 0 else tr("Klumpen in der Hosentasche: %d") % bag_n)
 	tag.reset_size()
@@ -393,6 +403,10 @@ func show_gain(text: String, color: Color = Color("#fff3d6")) -> void:
 
 # ---------- Meldungen ----------
 func show_toast(text: String, kind: String = "") -> void:
+	# Die Bilanz zum Kapitelende sieht aus wie ein Kassenbon, bleibt aber länger hängen
+	var keep := kind == "bilanz"
+	if keep:
+		kind = "bon"
 	var p := PanelContainer.new()
 	var paper: String = {"warn": "warnung", "bon": "bon", "gold": "zettel", "": "papier"}.get(kind, "zettel")
 	var fills := {"gold": Color("#ffd23e"), "money": Color("#bfe0a0"), "big": Color("#f7dd62")}
@@ -411,10 +425,12 @@ func show_toast(text: String, kind: String = "") -> void:
 	p.position = Vector2(get_viewport().get_visible_rect().size.x + 40.0, 18.0)
 	_drop_expired()
 	toasts.append(p)
+	if keep:
+		p.set_meta("keep", true)
 	while toasts.size() > 4:
-		toasts.pop_front().queue_free()
+		toasts.pop_at(1 if toasts[0].has_meta("keep") else 0).queue_free()
 	# Direkt mit dem Hinweis verbinden: Wird er vorher gelöscht, löst Godot die Verbindung selbst
-	get_tree().create_timer(6.5 if kind in ["big", "bon"] else 4.8).timeout.connect(p.queue_free)
+	get_tree().create_timer(16.0 if keep else 6.5 if kind in ["big", "bon"] else 4.8).timeout.connect(p.queue_free)
 
 
 ## Abgelaufene Zettel löscht ihr eigener Timer. Bevor jemand die Liste anfasst, müssen sie

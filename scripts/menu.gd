@@ -106,8 +106,8 @@ func _ready() -> void:
 	keys.add_theme_constant_override("v_separation", 3)
 	nv.add_child(keys)
 	for row in [
-		["Linksklick", "Graben, am besten im Takt"], ["F", "Leiter hoch oder runter"],
-		["E", "Werkbank und Leute"], ["1 / 2", "Antworten"],
+		["Linksklick", "Graben, am besten im Takt"], ["F", "Hoch oder runter"],
+		["E", "Werkbank und Leute"], ["R", "Sprengen, ab 800 m"], ["1 / 2", "Antworten"],
 		["W A S D", "Laufen"], ["M", "Ruhe!"], ["Esc", "Pause"],
 	]:
 		Paper.label(keys, row[0], 20, Paper.PEN)
@@ -165,7 +165,7 @@ func _update_text() -> void:
 		stamp_l.text = "BIN GLEICH ZURÜCK"
 	if has_save or not start_screen:
 		rows.append_array([["Stand:", tr("%s tief") % Game.fmt_depth(Game.depth)], ["Kasse:", Game.fmt_eur(Game.eur)],
-			["Album:", tr("%d von %d Bildern") % [Game.book.size(), Game.FINDS.size()]]])
+			["Album:", tr("%d von %d Bildern") % [Game.book.size(), Game.album_size()]]])
 		text_l.visible = not start_screen
 		text_l.text = "Gespeichert wird von allein."
 		go_b.text = "WEITERGRABEN"

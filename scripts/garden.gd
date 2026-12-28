@@ -3,7 +3,7 @@ extends Node3D
 ##
 ## Eine Basis ist der Ort, an den man nach jedem Gang zurückkommt. main.gd braucht von ihr:
 ## menu_cam, obstacles, update(), refresh(), origin_changed(), keep_inside(), arrival(),
-## near_npc(), at_bench() und die drei Hinweistexte. Spätere Basen bieten dasselbe an.
+## near_npc(), at_bench(), ARRIVAL_YAW und die drei Hinweistexte. station.gd bietet dasselbe an.
 ## Alle Positionen gelten innerhalb der Basis, y = 0 ist ihr Boden.
 
 const Look := preload("res://scripts/look.gd")
@@ -12,9 +12,10 @@ const Paper := preload("res://scripts/paper.gd")
 const GaugeScript := preload("res://scripts/gauge.gd")
 
 const VIEW := 1500.0            # so weit sieht man im Schacht
-const DIG_HINT := "Nicht den schönen Rasen! Mit F geht es die Leiter runter."
-const BENCH_HINT := "Geh zur Werkbank neben dem Schuppen."
+var DIG_HINT := "Nicht den schönen Rasen! Mit F geht es die Leiter runter."
+var BENCH_HINT := "Geh zur Werkbank neben dem Schuppen."
 const BENCH_HINT_AWAY := "Die Werkbank steht oben im Garten. Mit F geht es die Leiter hoch."
+var ARRIVAL_YAW := -PI / 2.0
 const BENCH_POS := Vector3(4.6, 0.0, 2.6)
 const CONTAINER_POS := Vector3(-3.8, 0.0, 2.2)
 const BOARD_POS := Vector3(3.6, 0.0, -2.8)
@@ -43,12 +44,20 @@ var winch_line: Node3D          # Seil und Eimer, stehen in Weltkoordinaten
 var winch_rope: MeshInstance3D
 var winch_bucket: Node3D
 var winch_phase := 0.0
+var granite: Node3D             # Dr. Webers Ausstellungsstück
 
 
 func _ready() -> void:
+	if Game.visiting:
+		DIG_HINT = "Nicht den schönen Rasen! Du hast unten genug Loch."
+		BENCH_HINT = "Hier oben ist alles ausverkauft. Eingekauft wird jetzt im Bohrlager."
+		ARRIVAL_YAW = 2.95   # Blick zum Zaun, dort steht der Besuch
 	_build_garden()
 	_build_container_and_board()
 	_build_winch()
+	if Game.visiting:
+		_build_tower()
+		_build_sorting()
 	obstacles.append_array([[BENCH_POS, 1.2], [CONTAINER_POS, 1.5], [BOARD_POS, 0.6]])
 	_build_actors()
 	_build_tafel()
@@ -81,6 +90,8 @@ func arrival() -> Vector3:
 
 
 func at_bench() -> bool:
+	if Game.visiting:
+		return false   # die Werkbank mit den Angeboten steht im Lager
 	return player.state == "base" and Vector2(player.position.x - BENCH_POS.x, player.position.z - BENCH_POS.z).length() < 2.6
 
 
@@ -381,6 +392,8 @@ func _update_board() -> void:
 	var lines := PackedStringArray([tr("Zu erledigen:")])
 	for l in Game.quest_lines():
 		lines.append("- " + str(l).trim_prefix("★ "))
+	if lines.size() == 1 and Game.visiting:
+		lines.append(tr("- nichts. Kurz hinsetzen."))
 	board_label.text = "\n".join(lines)
 
 
@@ -434,7 +447,7 @@ func _build_winch() -> void:
 
 
 func _update_winch(delta: float) -> void:
-	var on: bool = Game.n["kid"] > 0 or Game.n["mole"] > 0
+	var on: bool = not Game.visiting and (Game.n["kid"] > 0 or Game.n["mole"] > 0)
 	winch.visible = on
 	if not on:
 		return
@@ -452,6 +465,39 @@ func _update_winch(delta: float) -> void:
 	winch_rope.visible = from > to
 	winch_rope.scale = Vector3(1.0, maxf(0.01, from - to), 1.0)
 	winch_rope.position = Vector3(-0.5, Game.world_y(-(from + to) / 2.0), -0.5)
+
+
+# ---------- Zu Besuch aus dem Bohrlager ----------
+## Fördergerüst statt Dreibein: In ihm hängt die Kapsel, mit der man hochgekommen ist.
+func _build_tower() -> void:
+	var g := Node3D.new()
+	var steel := Color("#4a4e52")
+	for z in [-1.0, 1.0]:
+		for x in [-0.35, 0.35]:
+			Craft.box(g, Vector3(0.12, 3.5, 0.12), steel, Vector3(x, 1.75, z * 2.1))
+		for y in [0.8, 1.7, 2.6]:
+			Craft.box(g, Vector3(0.62, 0.07, 0.07), Color("#d99a1b"), Vector3(0, y, z * 2.1))
+		obstacles.append([Vector3(0, 0, z * 2.1), 0.55])
+	for x in [-0.2, 0.2]:
+		Craft.box(g, Vector3(0.14, 0.18, 4.5), steel, Vector3(x, 3.5, 0))
+	Craft.cyl(g, 0.3, 0.3, 0.1, Color("#8a8f94"), Vector3(0, 3.6, 0.3), Vector3(0, 0, PI / 2.0), 14)
+	add_child(Craft.bake(g))
+
+
+## Hier sortieren die Helfer deinen Aushub, siehe main.gd.
+func _build_sorting() -> void:
+	var sign := Craft.sign_board("Sortieranlage.\nLinks Steine, rechts auch.", Vector2(1.25, 0.5), 0.16, "pappe", 0.85)
+	var at := sort_spot(6)
+	sign.position = at + (Vector3.ZERO - at).normalized() * 0.5
+	sign.rotation.y = atan2(-at.x, -at.z)
+	add_child(sign)
+
+
+## Platz Nummer i am Fuß des Aushubbergs.
+static func sort_spot(i: int) -> Vector3:
+	var r := clampf(pow(Game.R * Game.R * Game.depth / 0.2, 1.0 / 3.0), 0.5, 17.0)
+	var a := 0.12 + i * 0.085
+	return HILL_POS + Vector3(cos(a), 0, sin(a)) * (r * 0.97 + 0.5)
 
 
 # ---------- Begegnungen ----------
@@ -566,6 +612,21 @@ func _build_garden_life() -> void:
 	Craft.box(newspaper, Vector3(0.52, 0.5, 0.01), Color("#e4dfcf"), Vector3(0.66, 1.08, 0.04), Vector3(0, 0, 0.05))
 	newspaper.set_meta("label", Craft.text3d(newspaper, "", 0.48, 0.066, Color("#1d1d1d"), Vector3(0.66, 1.1, 0.055), Paper.TILL))
 
+	# Ein Stück Granit auf einem Hocker, wenn man es Dr. Weber geschenkt hat
+	granite = Node3D.new()
+	granite.position = Vector3(7.6, 0, 5.2)
+	granite.rotation.y = atan2(-7.6, -5.2)
+	add_child(granite)
+	Craft.box(granite, Vector3(0.5, 0.06, 0.4), Color("#a97b48"), Vector3(0, 0.62, 0))
+	for x in [-0.18, 0.18]:
+		for z in [-0.13, 0.13]:
+			Craft.box(granite, Vector3(0.05, 0.6, 0.05), Color("#8a5a32"), Vector3(x, 0.3, z))
+	Craft.ball(granite, 0.15, Color("#8d8782"), Vector3(0, 0.75, 0), Vector3(1.15, 0.8, 0.95))
+	Craft.ball(granite, 0.08, Color("#b3aca5"), Vector3(0.09, 0.8, 0.06))
+	var label := Craft.sign_board("Granit. Leihgabe des Lochs.", Vector2(0.56, 0.24), 0.1, "amtlich")
+	label.position = Vector3(0, 0.45, 0.22)
+	granite.add_child(label)
+
 	# Krügers Garten hinter dem Zaun: gemähte Streifen und Rosen in Reih und Glied
 	for i in 12:
 		var st := MeshInstance3D.new()
@@ -646,6 +707,10 @@ func _update_garden_life() -> void:
 		(cloth[i] as Node3D).rotation.x = sin(clock * 1.7 + i * 0.9) * 0.16 + sin(clock * 0.6) * 0.1
 	(laundry.get_meta("socks") as Node3D).visible = Game.depth >= 12.0
 	newspaper.visible = Game.enc.has("press")
+	granite.visible = Game.flag("granite")
+	if Game.enc.has("press2"):
+		(newspaper.get_meta("label") as Label3D).text = "LOCH 1 KM TIEF\nErste Schafe zu hören" if Game.flag("sheep") else "LOCH 1 KM TIEF\nAnwohner: „Dunkel.“"
+		return
 	(newspaper.get_meta("label") as Label3D).text = "„ICH GRABE NACH NEUSEELAND“\nExperten ratlos" if Game.flag("famous") else "ANWOHNER GRÄBT\nSonst nichts passiert"
 
 

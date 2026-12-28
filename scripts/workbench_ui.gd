@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Öffnet sich mit E in der Nähe der Werkbank.
 
 signal closed
+signal capsule_chosen      # Kapitel 2 kaufen, main.gd baut dann um
+signal move_chosen         # Bohrlager verlegen
 
 const Paper := preload("res://scripts/paper.gd")
 const Doodle := preload("res://scripts/doodle.gd")
@@ -11,9 +13,14 @@ const CARD := Vector2(346, 132)
 var sheet: HBoxContainer
 var grid: GridContainer
 var money_l: Label
+var shop_l: Label
+var shop_sub_l: Label
+var close_b: Button
 var book_title: Label
 var book_grid: GridContainer
 var fact_l: Label
+var tabs: HBoxContainer
+var page := -1            # Seite im Album, -1 = die des Kapitels
 
 
 func _ready() -> void:
@@ -36,8 +43,8 @@ func _ready() -> void:
 	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	names.add_theme_constant_override("separation", -4)
 	head.add_child(names)
-	Paper.label(names, "BAUMARKT KUHLE", 34, Paper.RED, Paper.FAT)
-	Paper.label(names, "Alles für unten. Parkplätze oben.", 20)
+	shop_l = Paper.label(names, "", 30, Paper.RED, Paper.FAT)
+	shop_sub_l = Paper.label(names, "", 20)
 	var purse := VBoxContainer.new()
 	purse.add_theme_constant_override("separation", -4)
 	head.add_child(purse)
@@ -53,6 +60,9 @@ func _ready() -> void:
 	# Album
 	var b := _page("papier", Color("#dfe7dc"))
 	book_title = Paper.label(b, "", 24, Paper.INK, Paper.FAT)
+	tabs = HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	b.add_child(tabs)
 	book_grid = GridContainer.new()
 	book_grid.columns = 3
 	book_grid.add_theme_constant_override("h_separation", 8)
@@ -60,9 +70,9 @@ func _ready() -> void:
 	b.add_child(book_grid)
 	fact_l = Paper.wrap(Paper.label(b, "", 19, Paper.PEN), 396)
 	fact_l.custom_minimum_size.y = 54
-	var close := Paper.button(b, "Zurück ans Loch  (E)", 20, "knopf", null, Paper.FAT)
-	close.custom_minimum_size = Vector2(0, 54)
-	close.pressed.connect(close_ui)
+	close_b = Paper.button(b, "", 20, "knopf", null, Paper.FAT)
+	close_b.custom_minimum_size = Vector2(0, 54)
+	close_b.pressed.connect(close_ui)
 
 
 func _page(kind: String, fill: Color) -> VBoxContainer:
@@ -82,6 +92,7 @@ func _process(_delta: float) -> void:
 
 func open() -> void:
 	visible = true
+	page = Game.chapter
 	Game.capture_mouse(false)
 	Sfx.play("card")
 	_rebuild()
@@ -102,6 +113,9 @@ func _clear(box: Node) -> void:
 func _rebuild() -> void:
 	_clear(grid)
 	_rebuild_book()
+	shop_l.text = Game.ch["texts"]["shop"]
+	shop_sub_l.text = Game.ch["texts"]["shop_sub"]
+	close_b.text = Game.ch["texts"]["shop_close"]
 	money_l.text = Game.fmt_eur(Game.eur)
 	for k in Game.TRACKS.keys():
 		var T: Dictionary = Game.TRACKS[k]
@@ -110,19 +124,38 @@ func _rebuild() -> void:
 			var cur: Dictionary = T["tiers"][Game.lv[k]]
 			_card("%s%d" % [k, Game.lv[k]], cur["name"], "Hast du. Besser wird es nicht.", "", -1.0, Callable())
 		else:
-			_card("%s%d" % [k, Game.lv[k] + 1], n["name"], n["ad"], tr(T["unit"]) % Game.fmt_num(float(n["v"]), 1), float(n["cost"]), _buy.bind(k))
+			_card("%s%d" % [k, Game.lv[k] + 1], n["name"], n["ad"], tr(T["unit"]) % Game.fmt_num(float(n["v"]), 0 if fmod(float(n["v"]), 1.0) == 0.0 else 1), float(n["cost"]), _buy.bind(k))
 	# Helfer: mehrfach kaufbar, jeder weitere wird teurer
 	for h in Game.HELPERS:
-		_card(h["id"], h["name"], h["desc"], tr("Schon dabei: %d") % Game.n[h["id"]], Game.helper_cost(h), _buy_helper.bind(h))
+		if not Game.unlocked(h):
+			continue
+		var have := tr("Schon dabei: %d") % Game.n[h["id"]]
+		var at := Game.next_double(h)
+		if at > 0:
+			have = tr("%d dabei, ×2 ab %d") % [Game.n[h["id"]], at]
+		_card(h["id"], h["name"], h["desc"], have, Game.helper_cost(h), _buy_helper.bind(h))
 	for e in Game.EXTRAS:
+		if not Game.unlocked(e):
+			continue
 		var has := Game.ex.has(e["id"])
-		_card(e["id"], e["name"], "Läuft. Riecht man bis zum Gartenzaun." if has else e["desc"], "", -1.0 if has else float(e["cost"]), _buy_extra.bind(e))
-	_card("kiesel", "Sand, gebraucht", "1 kg, aus erster Hand. Leider nur bis gestern im Angebot.", "", -2.0, Callable())
+		_card(e["id"], e["name"], e.get("have", "Läuft. Riecht man bis zum Gartenzaun.") if has else e["desc"], "", -1.0 if has else float(e["cost"]), _buy_extra.bind(e))
+	if Game.in_capsule() and not Game.ex.has("boss"):
+		var far := Game.move_way() >= Game.MOVE_MIN
+		_card("lager", "Lager verlegen", "Wir packen ein. Die Tassen bitte einzeln.",
+			tr("%s tiefer") % Game.fmt_len(Game.move_way()) if far else "Lohnt sich ab 20 m Abstand.", Game.move_cost(), move_chosen.emit, not far)
+	elif not Game.in_capsule() and Game.depth >= 400.0:
+		# Das Ziel des Kapitels liegt schon im Prospekt, bevor man es kaufen kann
+		var missing := Game.capsule_missing()
+		_card("kapsel", "Förderkapsel", "Samt Bohrlager und Aufzug in den Garten.", missing, Game.CAPSULE_COST, capsule_chosen.emit, missing != "")
+		return
+	if grid.get_child_count() < 11:
+		_card("kiesel", "Sand, gebraucht", "1 kg, aus erster Hand. Leider nur bis gestern im Angebot.", "", -2.0, Callable())
+	grid.columns = 3 if grid.get_child_count() > 10 else 2
 
 
 ## Ein Angebot. cost: -1 = schon gekauft, -2 = ausverkauft.
-func _card(icon: String, title: String, ad: String, effect: String, cost: float, buy: Callable) -> void:
-	var can := cost >= 0.0 and Game.eur >= cost
+func _card(icon: String, title: String, ad: String, effect: String, cost: float, buy: Callable, locked := false) -> void:
+	var can := cost >= 0.0 and Game.eur >= cost and not locked
 	var b := Paper.button(grid, "", 18, "stift")
 	b.custom_minimum_size = CARD
 	b.disabled = not can
@@ -170,17 +203,34 @@ func _card(icon: String, title: String, ad: String, effect: String, cost: float,
 ## Sammelalbum: eingeklebte Bilder mit Anzahl, fehlende als blasser Umriss.
 func _rebuild_book() -> void:
 	_clear(book_grid)
-	book_title.text = tr("Mein Album, %d von %d") % [Game.book.size(), Game.FINDS.size()]
+	book_title.text = tr("Mein Album, %d von %d") % [Game.book.size(), Game.album_size()]
 	fact_l.text = "Zeig mit der Maus auf ein Bild."
+	# Die zweite Seite gibt es, sobald man im zweiten Kapitel ist
+	_clear(tabs)
+	tabs.visible = Game.chapter > 0
+	if tabs.visible:
+		for p in 2:
+			var t := Paper.button(tabs, tr(["Garten, %d", "Tiefe, %d"][p]) % Game.book_count(p), 17)
+			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			t.modulate = Color.WHITE if p == page else Color(0.78, 0.8, 0.76)
+			t.pressed.connect(_turn.bind(p))
 	var i := 0
 	for F in Game.FINDS:
 		i += 1
+		if tabs.visible and int(F.get("ch", 0)) != page or not tabs.visible and F.has("ch"):
+			continue
 		var rarity: Dictionary = Game.RARITY[F["r"]]
 		var has := Game.book.has(F["id"])
 		_sticker(F["id"], tr(F["name"]) if has else tr("Nr. %d fehlt") % i, int(Game.book.get(F["id"], 0)), rarity["color"],
 			F["fact"] if has else tr("Seltenheit: %s. Liegt irgendwo da unten.") % tr(rarity["name"]))
-	if Game.flag("ringFound"):
+	if Game.flag("ringFound") and page == 0:
 		_sticker("ring", tr("Krügers Ring"), 1, Color("#ffcf3f"), "Wieder am richtigen Finger. Das Bild durftest du behalten." if Game.flag("ringGiven") else "Gehört dir nicht. Bring ihn rüber.")
+
+
+func _turn(p: int) -> void:
+	page = p
+	Sfx.play("card")
+	_rebuild_book()
 
 
 func _sticker(icon: String, title: String, count: int, color: Color, fact: String) -> void:

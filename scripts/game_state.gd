@@ -15,7 +15,7 @@ const SAVE_VERSION := 2        # 1 = bis Paket 9, 2 = mit Kapitel und Basis
 # ---------- Kapitel ----------
 # Jedes Kapitel ist eine Datei mit Daten. Schichten und Meilensteine gehören zur Erde und
 # gelten durchgehend, alles andere wechselt mit dem Kapitel.
-const CHAPTERS := [preload("res://scripts/chapter_1.gd")]
+const CHAPTERS := [preload("res://scripts/chapter_1.gd"), preload("res://scripts/chapter_2.gd")]
 var chapter := 0
 var ch: Dictionary = {}        # Daten des aktuellen Kapitels
 var base_depth := 0.0          # Tiefe der Basis: Garten 0 m, später das Bohrlager
@@ -40,6 +40,93 @@ func world_y(d: float) -> float:
 ## Wie tief liegt der Punkt unter der Basis?
 func below_base(d: float) -> float:
 	return maxf(0.0, d - base_depth)
+
+
+# ---------- Kapsel und Bohrlager (ab Kapitel 2) ----------
+const HANG := 3.2              # so weit hängt die Kapsel über der Sohle, wenn man unten gräbt
+const SUMP := 4.0              # so tief reicht das Loch unter einem frisch verlegten Lager
+const CAPSULE_COST := 5000.0
+const CAPSULE_DEPTH := 800.0
+const MOVE_MIN := 20.0         # ab diesem Abstand lohnt sich ein Umzug
+
+func in_capsule() -> bool:
+	return ch["capsule"]
+
+# Besuch im Garten: Das Kapitel bleibt dasselbe, nur der Spieler steht woanders.
+# Wird nicht gespeichert, nach dem Laden ist man wieder im Lager.
+var visiting := false
+
+## Ist die Basis gerade das Bohrlager (und nicht der Garten)?
+func at_camp() -> bool:
+	return in_capsule() and not visiting
+
+## Tiefe der Basis, an der man gerade ist.
+func here_depth() -> float:
+	return 0.0 if visiting else base_depth
+
+## Tiefe, in der die Fahrt nach unten endet: die Sohle, mit Kapsel ein Stück darüber.
+func stand_depth() -> float:
+	return maxf(base_depth, depth - HANG) if in_capsule() else depth
+
+## Text der Spielschleife, der vom Kapitel abhängt, schon übersetzt.
+func text(key: String) -> String:
+	return tr(ch["texts"][key])
+
+## Was für die Kapsel noch fehlt, leer = man kann sie kaufen (wenn das Geld reicht).
+func capsule_missing() -> String:
+	if depth < CAPSULE_DEPTH:
+		return "Erst ab 800 m Tiefe."
+	if lv["climb"] < 2:
+		return "Braucht die Seilwinde."
+	return ""
+
+func can_buy_capsule() -> bool:
+	return chapter == 0 and capsule_missing() == "" and eur >= CAPSULE_COST
+
+## Kauft die Kapsel: Der Garten bleibt zurück, das Bohrlager wird die neue Basis.
+func buy_capsule() -> bool:
+	if not can_buy_capsule():
+		return false
+	eur -= CAPSULE_COST
+	set_chapter(1)
+	_place_base()
+	return true
+
+## So viele Meter würde das Lager nach unten rücken.
+func move_way() -> float:
+	return depth - SUMP - base_depth
+
+func move_cost() -> float:
+	return ceilf(1000.0 + 10.0 * maxf(0.0, move_way()))
+
+func can_move() -> bool:
+	return in_capsule() and move_way() >= MOVE_MIN and eur >= move_cost()
+
+func move_base() -> bool:
+	if not can_move():
+		return false
+	eur -= move_cost()
+	_place_base()
+	return true
+
+const FOLLOW := 40.0           # so weit über der Sohle hält die Lagermeisterin das Lager
+
+## Die Lagermeisterin zieht um, während man unten ist oder losfährt. Mehr als die Hälfte
+## der Kasse gibt sie dabei nie auf einmal aus. Gibt true zurück, wenn das Lager umzog.
+func follow_camp() -> bool:
+	var way := minf(depth - FOLLOW - base_depth, eur * 0.05)
+	if not ex.has("boss") or not at_camp() or way < MOVE_MIN:
+		return false
+	eur -= way * 10.0
+	base_depth += way
+	return true
+
+func _place_base() -> void:
+	base_depth = depth - SUMP
+	mod = {}
+	sonar = {}
+	batt = lamp_max()
+	save_game()
 
 
 func set_chapter(i: int) -> void:
@@ -92,6 +179,17 @@ var mod: Dictionary = {}
 var n: Dictionary = {}      # Helfer aller Kapitel -> Anzahl
 var ex: Dictionary = {}
 
+# Seit dem Umzug ins Lager graben die Helfer nicht mehr, sie sortieren oben den Aushub.
+const SORT_EUR := 25.0      # € pro Sekunde bei Grabtempo 1
+
+func sort_rate() -> float:
+	if chapter == 0:
+		return 0.0
+	var sum := 0.0
+	for h in CHAPTERS[0].DATA["helpers"]:
+		sum += float(h["rate"]) * int(n[h["id"]])
+	return sum * SORT_EUR * (1.5 if ex.has("coffee") else 1.0) * (3.0 if mod_is("crew") else 1.0)
+
 # ---------- Aufträge ----------
 var best_mult := 1.0
 var best_load := 0.0
@@ -106,6 +204,24 @@ func check_milestones() -> void:
 		ms += 1
 		toast.emit(m["t"], "big" if m.get("big", false) else "")
 		Sfx.play(m.get("sound", "quest" if m.get("big", false) else "blip"))
+		if m.has("end"):
+			toast.emit(_final_bill(), "bilanz")
+
+## Kassenbon zum Kapitelende: die Bilanz von allem, was bisher passiert ist.
+func _final_bill() -> String:
+	var crew := 0
+	for h in HELPERS:
+		crew += int(n[h["id"]])
+	var bon := PackedStringArray([_bon_mid(tr("GESAMTRECHNUNG")), _bon_mid(tr("Erdkruste, einmal durch")), "-".repeat(BON_W)])
+	bon.append(_bon_row(tr("Fahrten"), fmt_num(trips)))
+	bon.append(_bon_row(tr("Selbst hochgebracht"), fmt_num(sold_kg / 1000.0) + " t"))
+	bon.append(_bon_row(tr("Klumpen"), fmt_num(found_total)))
+	bon.append(_bon_row(tr("Kolonne"), fmt_num(crew)))
+	bon.append(_bon_row(tr("Verdient"), fmt_eur(total_eur)))
+	bon.append("-".repeat(BON_W))
+	bon.append(_bon_row(tr("Bis zum Südpazifik"), fmt_num((EARTH_PATH - depth) / 1000.0) + " km"))
+	bon.append(_bon_mid(tr("Wird fortgesetzt")))
+	return "\n".join(bon)
 
 func next_milestone() -> Dictionary:
 	for m in MILESTONES:
@@ -156,6 +272,10 @@ var ENC: Array = [
 	{"id": "amt", "npc": "amt"},
 	{"id": "press", "npc": "press", "choices": ["Ich grabe nach Neuseeland.", "Ich suche Herrn Krügers Teich."]},
 	{"id": "mole", "npc": "mole"},
+	# Besuche aus dem Bohrlager
+	{"id": "k7", "npc": "kruger"},
+	{"id": "geo2", "npc": "geo", "choices": ["Nehmen Sie sich ein Stück mit.", "Das macht 300 €."]},
+	{"id": "press2", "npc": "press", "choices": ["Dunkel. Sehr dunkel.", "Man hört schon Neuseeland."]},
 ]
 
 func flag(k: String) -> bool:
@@ -177,6 +297,9 @@ func enc_when(id: String) -> bool:
 		"amt": return depth >= 60.0 and enc.has("post")
 		"press": return depth >= 100.0
 		"mole": return depth >= 22.0
+		"k7": return chapter >= 1
+		"geo2": return chapter >= 1 and depth >= 900.0
+		"press2": return chapter >= 1 and depth >= 1000.0
 	return false
 
 func enc_lines(id: String) -> Array:
@@ -198,6 +321,9 @@ func enc_lines(id: String) -> Array:
 			return ["Schulz, Bauamt. Sie haben auf unser Schreiben nicht reagiert.", "Das Schreiben lag übrigens im Loch. Ich habe es gesehen. 200 € Ordnungsgeld, bitte."]
 		"press": return ["Aydın, Lokalzeitung. Die ganze Straße redet über Ihr Loch.", "Was machen Sie hier eigentlich?"]
 		"mole": return ["Ein sehr alter Maulwurf schiebt sich aus der Wand und blinzelt dich an.", "„Ihr Menschen grabt immer so laut.“", "„Aber ihr grabt tief. Das gefällt mir. Ich helfe dir.“"]
+		"k7": return ["Sie leben ja noch! Hannelore hat Ihnen einen Teller Suppe hingestellt. Am Dienstag.", "Ich habe so lange auf Ihr Loch aufgepasst. Es ist noch da.", "Nachts hört man es von da unten brummen. Ich schlafe seitdem besser."]
+		"geo2": return ["Ist das Granit? Der ist über 300 Millionen Jahre alt!", "Und bei Ihnen liegt er neben den Mülltonnen. Darf ich?"]
+		"press2": return ["Ein ganzer Kilometer! Das kommt auf Seite eins. Seite zwei ist das Kürbisfest.", "Wie ist es denn so da unten?"]
 	return []
 
 func enc_reply(id: String, choice: int) -> Array:
@@ -205,6 +331,8 @@ func enc_reply(id: String, choice: int) -> Array:
 		"kq": return ["Das wäre wunderbar. Er ist golden, innen steht „H & K 1962“.", "Der müsste so ab zehn Metern liegen. Der Boden hier wandert ja."] if choice == 0 else ["Na gut. Dann sag ich Hannelore eben weiter, er ist beim Juwelier. Seit 1987."]
 		"post": return ["Ordnung muss sein. Schönen Tag noch!"] if choice == 0 else ["Das hab ich jetzt nicht gesehen. Das Bauamt sieht sowas immer."]
 		"press": return ["… Nach Neuseeland. Das kommt auf die Titelseite!", "Unsere Leser werden Ihnen bestimmt etwas spenden."] if choice == 0 else ["Aha. Ich schreibe einfach „Anwohner gräbt“. Montags ist eh nie was los."]
+		"geo2": return ["Danke! Eins lege ich Ihnen schön hin. Schauen Sie mal beim Liegestuhl."] if choice == 0 else ["Dreihundert? Na gut. Die Uni zahlt, ich schreibe einfach „Werkzeug“ drauf."]
+		"press2": return ["„Dunkel.“ Sie machen es mir wirklich nicht leicht."] if choice == 0 else ["Schafe? Ich schreibe Schafe."]
 	return []
 
 ## Folgen eines Gesprächs. choice = -1, wenn es keine Auswahl gab.
@@ -238,6 +366,13 @@ func enc_apply(id: String, choice: int) -> void:
 		"mole":
 			n["mole"] += 1
 			toast.emit("Der alte Maulwurf gräbt jetzt mit.", "big")
+		"geo2":
+			if choice == 0:
+				flags["granite"] = true
+			else:
+				_earn(300.0, "Dr. Weber zahlt 300 € für einen Stein.")
+		"press2":
+			flags["sheep"] = choice == 1
 
 func _earn(v: float, text: String) -> void:
 	eur += v
@@ -262,15 +397,22 @@ func npc_visible(npc: String) -> bool:
 ## Nebenaufträge aus Gesprächen, erscheinen über den normalen Aufträgen.
 func side_lines() -> Array:
 	var out: Array = []
+	if at_camp():
+		return out   # die Leute warten im Garten, im Lager leuchtet dafür die Lampe am Aufzug
 	if flag("ringQuest") and not flag("ringGiven"):
 		out.append(tr("★ Ring zu Herrn Krüger bringen") if flag("ringFound") else tr("★ Krügers Ehering finden (ab 10 m)"))
 	if flag("geoQuest") and not flag("geoDone"):
 		out.append(tr("★ Dr. Weber den Ammoniten zeigen") if book.has("ammonit") else tr("★ Einen Ammoniten für Dr. Weber finden"))
+	if garden_waiting():
+		out.append(tr("★ Jemand im Garten will mit dir reden"))
+	return out
+
+## Möchte oben im Garten jemand etwas besprechen?
+func garden_waiting() -> bool:
 	for npc in ["kruger", "post", "geo", "amt", "press"]:
 		if not pending_for(npc).is_empty():
-			out.append(tr("★ Jemand im Garten will mit dir reden"))
-			break
-	return out
+			return true
+	return false
 
 func quest_ok(id: String) -> bool:
 	match id:
@@ -289,6 +431,14 @@ func quest_ok(id: String) -> bool:
 		"book5": return book.size() >= 5
 		"d100": return depth >= 100.0
 	return false
+
+## Wie viele Bilder das Album hat. Die aus der Tiefe zählen erst, wenn man dort ist.
+func album_size() -> int:
+	return FINDS.filter(func(F): return int(F.get("ch", 0)) <= chapter).size()
+
+## Wie viele verschiedene Fundstücke eines Kapitels kleben im Album?
+func book_count(page: int) -> int:
+	return FINDS.filter(func(F): return int(F.get("ch", 0)) == page and book.has(F["id"])).size()
 
 # ---------- Fundstücke ----------
 const FIND_CHANCE := 0.035   # pro Schlag
@@ -310,11 +460,18 @@ var FINDS: Array = [
 	{"id": "kristall", "name": "Bergkristall", "fact": "Heilt laut Internet alles.", "r": 2, "val": 200, "layers": [2, 3]},
 	{"id": "gold", "name": "Goldnugget", "fact": "Bitte nicht dem Finanzamt zeigen.", "r": 3, "val": 600, "layers": [1, 2, 3]},
 	{"id": "dino", "name": "Dinosaurier-Knochen", "fact": "Krügers Dackel hat Interesse angemeldet.", "r": 3, "val": 900, "layers": [2]},
+	# Seite 2 im Album: alles unter dem Granit
+	{"id": "pyrit", "ch": 1, "name": "Pyrit", "fact": "Katzengold. Die Katze will es zurück.", "r": 0, "val": 250, "layers": [4, 5, 6]},
+	{"id": "granat", "ch": 1, "name": "Granat", "fact": "Der Edelstein. Kein Grund wegzulaufen.", "r": 1, "val": 1500, "layers": [4, 5, 6]},
+	{"id": "olivin", "ch": 1, "name": "Olivin", "fact": "Grün und von ganz unten. Passt zu keinem Sofa.", "r": 1, "val": 2000, "layers": [5, 6]},
+	{"id": "turmalin", "ch": 1, "name": "Turmalin", "fact": "Zieht bei Wärme Staub an. Wie jedes Regal.", "r": 2, "val": 6000, "layers": [4, 5]},
+	{"id": "silber", "ch": 1, "name": "Silberader", "fact": "Läuft schwarz an, wenn man nicht hinsieht. Sonst auch.", "r": 2, "val": 8000, "layers": [4, 5, 6]},
+	{"id": "meissel", "ch": 1, "name": "Sowjetischer Bohrmeißel", "fact": "1984 abgebrochen. Der Besitzer sucht bestimmt noch.", "r": 3, "val": 40000, "layers": [4, 5, 6]},
 ]
 var SONAR_KINDS: Array = [
-	{"id": "metall", "name": "Metallsignal", "pool": ["muenze", "hufeisen", "gold"]},
+	{"id": "metall", "name": "Metallsignal", "pool": ["muenze", "hufeisen", "gold", "silber", "meissel"]},
 	{"id": "fossil", "name": "Fossilien-Echo", "pool": ["haizahn", "ammonit", "dino"]},
-	{"id": "hohl", "name": "Kristall-Hohlraum", "pool": ["achat", "kristall", "gold"]},
+	{"id": "hohl", "name": "Kristall-Hohlraum", "pool": ["achat", "kristall", "gold", "granat", "turmalin", "olivin"]},
 ]
 var bag: Array = []            # eingesammelte, noch nicht aufgeklopfte Klumpen (IDs)
 var book: Dictionary = {}      # Sammelbuch: ID -> Anzahl
@@ -383,7 +540,7 @@ func dig(power: float, max_m: float = INF) -> Dictionary:
 	var val := 0.0
 	while rest > 1e-9 and m < max_m - 1e-9:
 		var L: Dictionary = LAYERS[layer_idx(depth)]
-		var hard := float(L["hard"])
+		var hard := float(L["hard"]) * (10.0 if is_blunt() else 1.0)
 		var step := minf(rest / hard, minf(float(L["to"]) - depth, max_m - m))
 		if step <= 0.0:
 			break
@@ -392,6 +549,10 @@ func dig(power: float, max_m: float = INF) -> Dictionary:
 		val += step * KG_PER_M * float(L["price"])
 		rest -= step * hard
 	return {"m": m, "kg": m * KG_PER_M, "val": val}
+
+## Handwerkzeug im Granit: Es geht noch, aber man merkt, dass etwas Größeres her muss.
+func is_blunt() -> bool:
+	return depth >= float(ch.get("blunt_from", INF))
 
 func next_tier(k: String) -> Dictionary:
 	var tiers: Array = TRACKS[k]["tiers"]
@@ -416,6 +577,9 @@ func mod_is(id: String) -> bool:
 	return not mod.is_empty() and mod["id"] == id
 
 func roll_mod() -> Dictionary:
+	if MODS.is_empty():
+		mod = {}
+		return mod
 	mod = MODS[randi() % MODS.size()]
 	if mod["id"] == "lamp":
 		batt = lamp_max() * 1.3
@@ -446,8 +610,8 @@ func _bon_mid(t: String) -> String:
 func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	if load_kg <= 0.0:
 		return
-	var bon := PackedStringArray([_bon_mid(tr("CONTAINER SÜD")), _bon_mid(tr("Wir nehmen alles. Außer Beton.")), "-".repeat(BON_W)])
-	bon.append(_bon_row(tr("Gang %d, %s kg") % [trips + 1, fmt_num(load_kg, 1)], fmt_eur(roundf(load_val))))
+	var bon := PackedStringArray([_bon_mid(text("bon_head")), _bon_mid(text("bon_sub")), "-".repeat(BON_W)])
+	bon.append(_bon_row(text("bon_trip") % [trips + 1, fmt_num(load_kg, 1)], fmt_eur(roundf(load_val))))
 	var m := 1.0
 	var deep := depth_bonus(under_t)
 	if deep > 1.0:
@@ -475,10 +639,10 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	toast.emit("\n".join(bon), "bon")
 	Sfx.play("coins")
 	if knapp:
-		toast.emit("Knapp geschafft! Der ganze Gang zählt ×1,5.", "gold")
+		toast.emit(text("knapp"), "gold")
 	if total > best_trip:
 		if trips > 1:
-			toast.emit(tr("Neuer Rekord-Gang: %s!") % fmt_eur(total), "money")
+			toast.emit(text("record") % fmt_eur(total), "money")
 		best_trip = total
 	load_kg = 0.0
 	load_val = 0.0
@@ -487,8 +651,72 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 func helper_rate() -> float:
 	var sum := 0.0
 	for h in HELPERS:
-		sum += float(h["rate"]) * int(n[h["id"]])
-	return sum * (1.5 if ex.has("coffee") else 1.0) * (3.0 if mod_is("mole") else 1.0)
+		sum += float(h["rate"]) * int(n[h["id"]]) * pow(2.0, _doubled(h))
+	return sum * (1.5 if ex.has("coffee") else 1.0) * (2.0 if ex.has("shift") else 1.0) * (3.0 if mod_is("mole") or mod_is("crew") else 1.0)
+
+## Wie oft hat sich die Leistung dieser Helfer schon verdoppelt?
+func _doubled(h: Dictionary) -> int:
+	return h.get("double", []).filter(func(at): return int(n[h["id"]]) >= at).size()
+
+## Ab wie vielen Helfern dieser Art es das nächste Mal doppelt so schnell geht, 0 = gar nicht mehr.
+func next_double(h: Dictionary) -> int:
+	for at in h.get("double", []):
+		if int(n[h["id"]]) < at:
+			return at
+	return 0
+
+## So schnell sinkt die Sohle durch die Helfer, in m/s.
+func crew_speed() -> float:
+	return helper_rate() / (float(current_layer()["hard"]) * (10.0 if is_blunt() else 1.0))
+
+## Was die Helfer dabei verdienen, in € pro Sekunde.
+func crew_eur() -> float:
+	return crew_speed() * KG_PER_M * float(current_layer()["price"])
+
+## kg pro Sekunde, die das Becherwerk aus dem Korb holt.
+func haul_rate() -> float:
+	var sum := 0.0
+	for h in HELPERS:
+		sum += float(h.get("haul", 0.0)) * int(n[h["id"]])
+	return sum
+
+## Verkauft laufend aus dem Korb, ohne Boni. Wer selbst hochfährt, bekommt mehr.
+func haul(delta: float) -> void:
+	var kg := minf(load_kg, haul_rate() * delta)
+	if kg <= 0.0:
+		return
+	var val := load_val * kg / load_kg
+	load_kg -= kg
+	load_val -= val
+	sold_kg += kg
+	eur += val
+	total_eur += val
+
+## Ist das Angebot schon zu sehen?
+func unlocked(item: Dictionary) -> bool:
+	for id in item.get("needs", {}):
+		if int(n[id]) < int(item["needs"][id]):
+			return false
+	return true
+
+## Das Sparziel: ["Name", Preis, reicht das Geld?]. Reicht es für etwas, dann das Teuerste davon.
+func goal() -> Array:
+	var best: Array = []
+	var offers: Array = []
+	for k in TRACKS:
+		if not next_tier(k).is_empty():
+			offers.append([next_tier(k)["name"], float(next_tier(k)["cost"])])
+	for h in HELPERS:
+		if unlocked(h):
+			offers.append([h["name"], helper_cost(h)])
+	for e in EXTRAS:
+		if unlocked(e) and not ex.has(e["id"]):
+			offers.append([e["name"], float(e["cost"])])
+	for o in offers:
+		var can: bool = eur >= o[1]
+		if best.is_empty() or (can and (not best[2] or o[1] > best[1])) or (not can and not best[2] and o[1] < best[1]):
+			best = [o[0], o[1], can]
+	return best
 
 func helper_cost(h: Dictionary) -> float:
 	return ceilf(float(h["cost"]) * pow(float(h["growth"]), int(n[h["id"]])))
@@ -501,6 +729,8 @@ func buy_helper(h: Dictionary) -> bool:
 	n[h["id"]] += 1
 	if n[h["id"]] == 1:
 		toast.emit(tr("%s packt mit an!") % tr(h["name"]), "big")
+	elif int(n[h["id"]]) in h.get("double", []):
+		toast.emit(tr("Eingespielt! %s ×%d: Alle arbeiten ab jetzt doppelt so schnell.") % [tr(h["name"]), n[h["id"]]], "gold")
 	Sfx.play("buy")
 	save_game()
 	return true
@@ -528,13 +758,27 @@ func open_quests() -> Array:
 func check_quests() -> void:
 	for i in open_quests():
 		var q: Dictionary = QUESTS[i]
-		if quest_ok(q["id"]):
+		if _quest_done(q):
 			q_done[q["id"]] = true
 			eur += float(q["r"])
 			total_eur += float(q["r"])
 			toast.emit(tr("Abgehakt: %s. Dafür gibt es %s.") % [tr(q["t"]), fmt_eur(q["r"])], "big")
 			Sfx.play("stamp")
 			Sfx.play("quest", 1.0, -6.0)
+
+## Ab Kapitel 2 steht im Auftrag selbst, was er verlangt.
+func _quest_done(q: Dictionary) -> bool:
+	if q.has("lv"):
+		return int(lv[q["lv"]]) >= int(q["v"])
+	if q.has("book"):
+		return book_count(1) >= int(q["book"])
+	if q.has("n"):
+		return int(n[q["n"]]) >= int(q["v"])
+	if q.has("d"):
+		return depth >= float(q["d"])
+	if q.has("ex"):
+		return ex.has(q["ex"])
+	return quest_ok(q["id"])
 
 func quest_lines() -> Array:
 	var out: Array = side_lines()
@@ -566,11 +810,21 @@ func roll_find() -> Dictionary:
 		r -= 1
 	return FINDS[0]
 
+## Was in einem Kristall-Hohlraum steckt.
+func crystal_find() -> Dictionary:
+	if layer_idx(depth) >= 4:
+		var roll := randf()
+		return find_by_id("silber" if roll < 0.2 or layer_idx(depth) > 5 else ("granat" if roll < 0.35 else "turmalin"))
+	return find_by_id("gold" if randf() < 0.1 else "kristall")
+
 ## Echolot: setzt ein Ziel knapp unter der Sohle, erreichbar in einem Gang.
 func new_sonar() -> void:
-	if not sonar.is_empty():
+	if not sonar.is_empty() or is_blunt():
 		return
-	var k: Dictionary = SONAR_KINDS[randi() % SONAR_KINDS.size()]
+	# Nur, was es in dieser Schicht auch gibt: Im Gneis liegen keine Fossilien
+	var li := layer_idx(depth)
+	var kinds: Array = SONAR_KINDS.filter(func(s): return FINDS.any(func(F): return F["id"] in s["pool"] and li in F["layers"]))
+	var k: Dictionary = kinds[randi() % kinds.size()]
 	var reach := cap_kg() / KG_PER_M
 	var d := depth + minf(reach * 0.85, 1.2 + randf() * maxf(1.0, reach * 0.7))
 	sonar = {"d": d, "k": k["id"]}
@@ -611,9 +865,10 @@ func reveal(id: String) -> Dictionary:
 func return_zone(way: float, at_base: bool) -> String:
 	if at_base:
 		return "bereit"
-	var need := maxf(0.0, way) / climb_v()
+	# Die Kapsel braucht einen Moment zum Anfahren und Bremsen, hat dafür insgesamt weniger Zeit
+	var need := maxf(0.0, way) / climb_v() + (1.5 if in_capsule() else 0.0)
 	var margin := batt - need
-	if margin > need * 0.8 + 10.0:
+	if margin > need * 0.8 + (6.0 if in_capsule() else 10.0):
 		return "sicher"
 	if margin > 2.0:
 		return "knapp"
@@ -633,7 +888,7 @@ func save_game() -> void:
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
 		"n": n, "ex": ex, "q_done": q_done, "best_mult": best_mult, "best_load": best_load,
-		"flags": flags, "enc": enc, "ms": ms,
+		"flags": flags, "enc": enc, "ms": ms, "t": Time.get_unix_time_from_system(),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -655,9 +910,12 @@ func load_game() -> bool:
 		return false
 	if version < SAVE_VERSION:
 		_migrate(data, version)
+	visiting = false
 	set_chapter(int(data.get("ch", 0)))
 	base_depth = float(data.get("base", 0.0))
 	depth = float(data.get("depth", 0.0))
+	if in_capsule():
+		base_depth = minf(base_depth, depth - SUMP)
 	eur = float(data.get("eur", 0.0))
 	total_eur = float(data.get("total_eur", 0.0))
 	load_kg = float(data.get("load_kg", 0.0))
@@ -691,7 +949,22 @@ func load_game() -> bool:
 	for k in lv.keys():
 		lv[k] = int(saved_lv.get(k, 0))
 	batt = lamp_max()
+	_night_shift(float(data.get("t", 0.0)))
 	return true
+
+const NIGHT_MAX := 3600.0      # länger als eine Stunde arbeitet nachts niemand
+const NIGHT_PACE := 0.1        # und auch nicht so schnell wie unter Aufsicht
+var night_eur := 0.0           # Verdienst der Nachtschicht, main.gd meldet ihn
+
+## Die Kolonne hat weitergearbeitet, während das Spiel aus war. Nur Geld, die Tiefe bleibt.
+func _night_shift(since: float) -> void:
+	var away := Time.get_unix_time_from_system() - since
+	night_eur = 0.0
+	if chapter == 0 or since <= 0.0 or away < 120.0:
+		return
+	night_eur = roundf(crew_eur() * minf(away, NIGHT_MAX) * NIGHT_PACE)
+	eur += night_eur
+	total_eur += night_eur
 
 ## Hebt einen alten Spielstand auf die aktuelle Version. Vorher wird er einmal gesichert.
 func _migrate(data: Dictionary, from: int) -> void:
@@ -706,6 +979,7 @@ func _migrate(data: Dictionary, from: int) -> void:
 
 func reset_game() -> void:
 	save_locked = false
+	visiting = false
 	set_chapter(0)
 	base_depth = ch["base"]
 	origin = 0.0
@@ -765,6 +1039,7 @@ func _setup_input() -> void:
 	_add_key("move_right", KEY_D)
 	_add_key("climb", KEY_F)
 	_add_key("use", KEY_E)
+	_add_key("blast", KEY_R)
 	_add_key("dig_key", KEY_SPACE)
 	_add_key("mute", KEY_M)
 	_add_mouse("dig", MOUSE_BUTTON_LEFT)

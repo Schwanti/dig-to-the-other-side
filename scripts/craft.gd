@@ -122,6 +122,39 @@ static func bake(node: Node3D) -> Node3D:
 	return node
 
 
+## Wie bake(), aber über alle Gelenke hinweg: Die Figur wird starr und besteht aus einem
+## einzigen Netz. Für Gruppen, in denen viele gleiche Figuren stehen.
+static func melt(node: Node3D) -> Mesh:
+	var flat_parts := Node3D.new()
+	_gather(node, Transform3D.IDENTITY, flat_parts)
+	bake(flat_parts)
+	var mesh: Mesh = (flat_parts.get_child(0) as MeshInstance3D).mesh
+	flat_parts.free()
+	node.free()
+	return mesh
+
+
+static func _gather(node: Node3D, at: Transform3D, into: Node3D) -> void:
+	var here := at * node.transform
+	if node is MeshInstance3D and node.material_override == _mat:
+		var mi := MeshInstance3D.new()
+		mi.mesh = node.mesh
+		mi.material_override = _mat
+		mi.transform = here
+		into.add_child(mi)
+	for ch in node.get_children():
+		if ch is Node3D:
+			_gather(ch, here, into)
+
+
+## Ein fertiges Netz aus melt() aufstellen.
+static func place(parent: Node3D, mesh: Mesh) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = _mat
+	parent.add_child(mi)
+
+
 static func flat(color: Color, glow := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color

@@ -6,6 +6,13 @@ const DATA := {
 	"base": 0.0,           # Tiefe der Basis bei der Ankunft im Kapitel
 	"gauge": [0.0, 800.0], # Ausschnitt auf der Tiefenleiste
 
+	"capsule": false,      # Kapitel 2 fährt mit der Kapsel, hier wird geklettert
+	"down": 3.0,           # so viel schneller geht es runter als hoch
+	"dig_power": 0.03,     # Kraft eines Schlags bei Klickkraft ×1
+	"cooldown": [0.24, 0.26, 0.32, 0.1],   # Pause zwischen zwei Schlägen je Werkzeug
+	"auto_from": 3,        # ab dieser Stufe gräbt gedrückt halten von selbst
+	"blunt_from": 800.0,   # ab hier (Granit) schafft Handwerkzeug nur noch ein Zehntel
+
 	# Welche Ausrüstung welche Aufgabe hat. Die Regeln fragen nur nach der Aufgabe.
 	"roles": {"power": "tool", "cap": "cap", "light": "lamp", "travel": "climb"},
 
@@ -15,7 +22,7 @@ const DATA := {
 		{"name": "Mutterboden", "to": 1.0, "hard": 1.0, "price": 1.0, "base": Color("#4b3322"), "spot": Color("#6e4c31")},
 		{"name": "Lehm & Kies", "to": 30.0, "hard": 1.5, "price": 1.5, "base": Color("#8a6943"), "spot": Color("#b9a184")},
 		{"name": "Sandstein", "to": 800.0, "hard": 2.5, "price": 3.0, "base": Color("#c49a62"), "spot": Color("#e3c08a")},
-		{"name": "Granit", "to": 1.0e9, "hard": 4.0, "price": 5.0, "base": Color("#8d8782"), "spot": Color("#e9e4dc")},
+		{"name": "Granit", "to": 10000.0, "hard": 4.0, "price": 5.0, "base": Color("#8d8782"), "spot": Color("#e9e4dc")},
 	],
 
 	# Ausrüstung. Stufe 0 besitzt man von Anfang an.
@@ -93,6 +100,38 @@ const DATA := {
 		{"d": 157.0, "name": "Kölner Dom", "t": "Tiefer als der Kölner Dom hoch ist. Und schneller fertig."},
 		{"d": 330.0, "name": "Eiffelturm", "t": "Der Eiffelturm passt jetzt kopfüber ins Loch."},
 		{"d": 352.0, "name": "Mond", "t": "Der Ausgang über dir ist jetzt kleiner als der Vollmond am Himmel.", "big": true},
-		{"d": 800.0, "name": "Granit", "t": "Granit. Ab hier wird es richtig hart.", "big": true},
+		{"d": 800.0, "name": "Granit", "t": "Granit. Deine Schaufel möchte nicht mehr. An der Werkbank gibt es jetzt etwas Größeres.", "big": true},
 	],
+
+	# Texte der Spielschleife, die vom Ort abhängen. Jedes Kapitel hat dieselben Schlüssel.
+	"texts": {
+		"full": "Der Eimer ist voll. Ab nach oben mit F!",
+		"full_now": "Eimer voll! Ab nach oben mit F.",
+		"low": "Die Lampe wird schwach!",
+		"very_low": "Gleich ist es zappenduster! Hoch, sofort!",
+		"faint": "Licht aus! Die Nachbarskinder haben dich rausgezogen. Der Eimer ist weg, dein Stolz auch.",
+		"lost": "%d Klumpen sind beim Rausziehen verloren gegangen.",
+		"streak_lost": "Deine Serie von %d Gängen ist gerissen.",
+		"bonus": "Tiefenbonus %s! Je länger du unten bleibst, desto mehr ist der Eimer wert.",
+		"found": "Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben.",
+		"trip": "Gang %d%s",
+		"p_full": "F  Eimer voll. Hochklettern und verkaufen!",
+		"p_risky": "F  Riskant! Jetzt hoch, sonst wird es dunkel!",
+		"p_low": "F  Die Lampe wird knapp. Bald hochklettern!",
+		"p_dig": "Klick  graben   ·   F  hochklettern",
+		"p_up": "Klettert hoch   ·   F  umkehren",
+		"p_down": "Klettert runter   ·   F  umkehren",
+		"p_base": "F  Wieder runter, Gang %d",
+		"light_full": "Lampe voll",
+		"light": "Rückweg: %s",
+		"zones": {"sicher": "sicher", "knapp": "knapp", "riskant": "riskant"},
+		"bon_head": "CONTAINER SÜD",
+		"bon_sub": "Wir nehmen alles. Außer Beton.",
+		"bon_trip": "Gang %d, %s kg",
+		"knapp": "Knapp geschafft! Der ganze Gang zählt ×1,5.",
+		"record": "Neuer Rekord-Gang: %s!",
+		"shop": "BAUMARKT KUHLE",
+		"shop_sub": "Alles für unten. Parkplätze oben.",
+		"shop_close": "Zurück ans Loch  (E)",
+	},
 }

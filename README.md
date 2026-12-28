@@ -19,8 +19,9 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | --- | --- |
 | Maus | Umschauen |
 | W A S D | Laufen |
-| Linksklick oder Leertaste | Graben (Presslufthammer: gedrückt halten) |
-| F | Leiter hoch oder runter, unterwegs umkehren |
+| Linksklick oder Leertaste | Graben (Presslufthammer und Bohrhammer: gedrückt halten) |
+| F | Leiter oder Kapsel hoch und runter, unterwegs umkehren |
+| R | Sprengladung legen (ab Kapitel 2, eine pro Fahrt) |
 | E | Werkbank öffnen, mit Figuren reden, im Gespräch weiter |
 | 1 / 2 | Antwort im Gespräch wählen |
 | M | Ton an oder aus |
@@ -32,10 +33,14 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | --- | --- |
 | `scripts/game_state.gd` | Spielregeln, Werte und Spielstand. Als Autoload `Game` überall erreichbar. |
 | `scripts/chapter_1.gd` | Daten von Kapitel 1: Schichten, Ausrüstung, Helfer, Gang-Karten, Aufträge, Meilensteine. |
+| `scripts/chapter_2.gd` | Daten von Kapitel 2, noch mit einfacher Ausrüstung. |
 | `scripts/main.gd` | Führt die Spielschleife aus: graben, Klumpen, Helfer, Lampe, Verkaufen. |
 | `scripts/garden.gd` | Die Basis von Kapitel 1: Garten, Haus, Tafeln, Figuren, Zwerge, Seilwinde. |
-| `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle und Leiter. |
-| `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern. |
+| `scripts/station.gd` | Die Basis von Kapitel 2: das Bohrlager. |
+| `scripts/drill.gd` | Was in Kapitel 2 auf der Sohle passiert: Risse, Kristall-Hohlraum, Gesteinsbrocken, Sprengladung. |
+| `scripts/capsule.gd` | Die Förderkapsel mit Pult und Bodenklappe. |
+| `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle, Leiter und die Schilder an der Fahrtstrecke. |
+| `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern und Kapselfahrt. |
 | `scripts/hud.gd` | Anzeige: Pappschild mit Tiefe und Kasse, Auftragszettel, Haftzettel und Kassenbons. |
 | `scripts/workbench_ui.gd` | Werkbank: Baumarktprospekt (Ausrüstung, Helfer) und Sammelalbum. |
 | `scripts/dialog_ui.gd` | Gesprächsfenster für die Begegnungen. |
@@ -62,6 +67,9 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 
 - **Kapitel:** Ein neues Kapitel ist eine Datei wie `chapter_1.gd`, eingetragen in `Game.CHAPTERS`. `Game` liefert immer die Werte des aktuellen Kapitels. Schichten und Meilensteine gelten durchgehend über alle Kapitel.
 - **Basis:** Der Ort, an den man nach jedem Gang zurückkommt. Im Code heißt der Zustand `"base"`, nicht „oben“. Entfernungen misst man mit `player.below_base()`. Was eine Basis können muss, steht oben in `garden.gd`.
+- **Texte je Kapitel:** Hinweise, die vom Ort abhängen („Eimer voll“ oder „Korb voll“), stehen unter `"texts"` in der Kapiteldatei. Im Code holt man sie mit `Game.text("schlüssel")`.
+- **Kapsel:** `Game.in_capsule()` fragt, ob gefahren statt geklettert wird. Der Spielerzustand `"climb"` ist dann die Fahrt. Unten steigt man aus, bei `"bottom"` steht man auch in Kapitel 2 auf der Sohle. Wo die Kapsel hängt, sagt `player.capsule_m`.
+- **Zu Besuch im Garten:** In Kapitel 2 fährt ein Aufzug vom Lager in den Garten. Dann ist `Game.visiting` wahr, das Kapitel bleibt dasselbe. Ob man im Lager ist, fragt `Game.at_camp()`, die Tiefe der Basis, an der man gerade steht, liefert `Game.here_depth()`.
 - **Tiefe:** Die echte Tiefe steht in `Game.depth` und `player.depth_m`. `position.y` ist nur die Höhe in der Spielwelt, und deren Nullpunkt wandert mit. Deshalb immer `Game.world_y(tiefe)` benutzen, nie `-tiefe`.
 
 Der Spielstand liegt in `user://spielstand.json`. Unter Windows ist das `%APPDATA%\Godot\app_userdata\Ab durch die Mitte\`.
@@ -115,7 +123,19 @@ Damit ist Kapitel 1 vollständig.
 
 **Paket 10 (fertig):** Fundament für Kapitel 2. Kapitel als Daten, Basis statt fest eingebautem Garten, Garten in eigener Datei, ruhiges Bild bis 35 km Tiefe, Spielstand mit Versionsnummer. Beim Spielen ändert sich nichts.
 
-Als Nächstes Kapitel 2 (Bohrlager) bis 6 laut Design-Dokument.
+**Paket 11 (fertig):** Bohrlager und Förderkapsel. Ab 800 m gibt es an der Werkbank die Kapsel, der Garten bleibt zurück. Mit F fahren, am Bohrer klicken, Korb abladen, Lager nach unten verlegen. Kühlmittel statt Lampe, Notaufstieg statt Ohnmacht.
+
+**Paket 11b (fertig, Testfassung):** Der Garten bleibt das Zuhause. Ein Aufzug verbindet Lager und Garten, dort warten drei neue Gespräche, und die Helfer sortieren den Aushub weiter für Geld. Das Kühlmittel läuft jetzt auch auf der Rückfahrt und reicht kürzer (40 s statt 60 s).
+
+**Paket 12a (fertig, Testfassung):** Am Bohrer gibt es etwas zu tun. Jeder Klick heizt auf, im heißen Bereich bohrt er doppelt bis dreifach, darüber steht er vier Sekunden. Dazu Kristall-Hohlräume, Gesteinsbrocken und sechs Fahrt-Karten.
+
+**Paket 12c (fertig, Testfassung):** Unten wird wieder von Hand gegraben. Die Kapsel ist nur noch der Aufzug, man springt durch die Bodenklappe auf die Sohle. Dort gibt es Bohrhämmer, den Takt aus Kapitel 1, glühende Risse zum Zielen und eine Sprengladung pro Fahrt. Hitze und Bohren aus der Kapsel sind raus, Kristalle, Brocken und Fahrt-Karten bleiben.
+
+**Paket 13a (fertig, Testfassung):** Die Kolonne. Auch in Kapitel 2 graben jetzt Helfer mit, sichtbar und ohne Pause: Kumpel und Minibagger. Jeder Kauf ist unten zu sehen, erst auf der Sohle, dann auf Hängebühnen an der Wand. Ab 5, 15 und 30 Stück verdoppelt sich ihre Leistung. Becherwerk, Lagermeisterin und Spürmaulwurf nehmen einem nacheinander Handgriffe ab. Dazu zehn Aufträge, ein Sparziel auf dem Pappschild und eine Nachtschicht, die ein bisschen verdient, während das Spiel aus ist.
+
+**Paket 13b (fertig, Testfassung):** Der Weg bis 35 km. Gneis ab 10 km, Gabbro ab 20 km, darunter der Erdmantel. Dazu zwei weitere Hämmer und Körbe, je eine Stufe Kühlung und Antrieb, Brunnenbohrer, Drei-Schicht-Betrieb, eine zweite Albumseite mit sechs Funden, 13 Aufträge und bei 35 km eine Gesamtrechnung.
+
+Als Nächstes ein Spieltest bis 35 km, am besten mit Uhr. Wie es weitergeht, steht in `docs/arbeitspakete-kapitel-2.md`.
 
 ## Fremde Inhalte
 

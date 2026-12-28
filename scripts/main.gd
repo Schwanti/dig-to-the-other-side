@@ -4,6 +4,9 @@ extends Node3D
 
 const ShaftScript := preload("res://scripts/shaft.gd")
 const GardenScript := preload("res://scripts/garden.gd")
+const StationScript := preload("res://scripts/station.gd")
+const DrillScript := preload("res://scripts/drill.gd")
+const CapsuleScript := preload("res://scripts/capsule.gd")
 const PlayerScript := preload("res://scripts/player.gd")
 const HudScript := preload("res://scripts/hud.gd")
 const WorkbenchScript := preload("res://scripts/workbench_ui.gd")
@@ -14,10 +17,18 @@ const Craft := preload("res://scripts/craft.gd")
 const Paper := preload("res://scripts/paper.gd")
 const SHIRTS := ["#3c8dde", "#e0533d", "#46b06a", "#f2b632", "#a05cc9", "#e07ab0"]
 const ORIGIN_REACH := 1000.0
-const COOLDOWN := [0.24, 0.26, 0.32, 0.1]   # Pause zwischen zwei Schlägen je Werkzeug
+const BURST := 6.0             # so viele Schläge auf einmal bringt ein aufgesprungener Riss
+const BLAST := 0.25            # Anteil eines vollen Korbs, den eine Sprengladung löst,
+const BLAST_HITS := 220.0      # aber nie mehr, als so viele Schläge schaffen würden
+const BLAST_COOLANT := 10.0    # s Kühlmittel, die es kostet, daneben zu stehen
+const CRYSTAL_COOLANT := 5.0   # s Kühlmittel aus einem Kristall-Hohlraum
+const ROCK_BONUS := 0.15       # Anteil eines vollen Korbs für einen geknackten Brocken
 
 # Ohne festen Typ, damit die eigenen Eigenschaften der Skripte (state, cam, refresh …) erreichbar sind
-var base                     # die Basis des Kapitels, im Garten garden.gd
+var base                     # die Basis des Kapitels: garden.gd oder station.gd
+var capsule                  # die Förderkapsel, ab Kapitel 2
+var drill                    # Risse, Ereignisse und Sprengladung auf der Sohle, ab Kapitel 2
+var curtain: ColorRect       # schwarze Blende für Kapitelwechsel und Umzug
 var shaft
 var player
 var hud
@@ -30,6 +41,7 @@ var gold_disc: MeshInstance3D
 var gold_mat: StandardMaterial3D
 
 var cooldown := 0.0
+var blast_wanted := false
 var warned := 0
 var save_timer := 0.0
 var clock := 0.0            # Spielzeit in Sekunden, für Takt und Goldader
@@ -51,6 +63,10 @@ var revealing := false
 # Helfer
 var kids: Node3D
 var mole_acc := 0.0
+var crew: Node3D             # die Kolonne auf der Sohle, ab Kapitel 2
+var belts: Array = []        # Becher der Becherwerke
+var belt_t := 0.0
+var nose_t := 0.0
 var quest_timer := 0.0
 # Begegnungen
 var dialog
@@ -69,13 +85,13 @@ func _ready() -> void:
 	Paper.setup()
 	Look.forget_grounds()   # nach „Neu anfangen“ gibt es die alten Böden nicht mehr
 	Game.origin = 0.0
+	Game.visiting = false
+	var loaded := Game.load_game() and Game.depth > 0.05
 	_build_environment()
 	player = PlayerScript.new()
 	add_child(player)
-	base = GardenScript.new()
-	base.player = player
-	add_child(base)
-	player.base = base
+	dialog = DialogScript.new()
+	_build_base()
 	shaft = ShaftScript.new()
 	add_child(shaft)
 	_build_particles()
@@ -86,27 +102,31 @@ func _ready() -> void:
 
 	player.dig_pressed.connect(_on_dig)
 	player.use_pressed.connect(_on_use)
+	player.blast_pressed.connect(_on_blast_pressed)
 	player.arrived_base.connect(_on_arrived_base)
 	player.descend_started.connect(_on_descend)
+	player.lift_called.connect(_visit.bind(false))
 	bench_ui.closed.connect(_on_bench_closed)
+	bench_ui.capsule_chosen.connect(_on_capsule_chosen)
+	bench_ui.move_chosen.connect(_on_move_chosen)
 	_build_gold_disc()
 	_build_floor_body()
 	kids = Node3D.new()
 	add_child(kids)
-	dialog = DialogScript.new()
 	add_child(dialog)
-	base.dialog = dialog
 	dialog.finished.connect(_on_dialog_finished)
 	menu = MenuScript.new()
 	add_child(menu)
 	menu.closed.connect(_on_menu_closed)
 
-	var loaded := Game.load_game() and Game.depth > 0.05
+	_build_curtain()
 	if loaded:
 		player.place_at_base()
 	if Game.save_locked:
 		Game.toast.emit("Dein Spielstand ist aus einer neueren Version. Er bleibt unberührt, gespeichert wird nicht.", "warn")
 	_update_origin()
+	if capsule:
+		capsule.update(0.0)
 	Music.set_place(player.depth_m if loaded else 0.0, 1.0)
 	shaft.update_depth(Game.depth, player.depth_m)
 	base.refresh()
@@ -122,6 +142,9 @@ func _on_bench_closed() -> void:
 
 
 func _on_menu_closed() -> void:
+	if Game.night_eur > 0.0:
+		Game.toast.emit(tr("Nachtschicht: Die Kolonne hat ohne dich %s verdient.") % Game.fmt_eur(Game.night_eur), "money")
+		Game.night_eur = 0.0
 	hud.visible = true
 	player.cam.make_current()
 
@@ -141,9 +164,11 @@ func _process(delta: float) -> void:
 	cooldown -= delta
 	clock += delta
 	# Presslufthammer: gedrückt halten hämmert von selbst
-	if Game.lv["tool"] == 3 and Input.is_action_pressed("dig") and Game.mouse_captured:
+	if Game.role_lv("power") >= int(Game.ch["auto_from"]) and Input.is_action_pressed("dig") and Game.mouse_captured:
 		_on_dig()
 
+	# Vor dem Schacht, sonst hängt der Boden der Kolonne ein Bild hinterher
+	_update_helpers(delta)
 	_update_origin()
 	_update_lamp(delta)
 	shaft.update_depth(Game.depth, player.depth_m)
@@ -154,16 +179,20 @@ func _process(delta: float) -> void:
 	_update_finds()
 	if not Game.sonar.is_empty() and Game.depth >= float(Game.sonar["d"]):
 		_sonar_reached()
-	_update_helpers(delta)
 	base.update(delta)
+	if blast_wanted:
+		_on_blast_pressed()
+	if capsule:
+		drill.update(delta, player.state == "bottom" and player.landed() and not bench_ui.visible and not dialog.active)
+		capsule.update(delta)
 	if old_mole and old_mole.visible and not old_mole.has_meta("sinking"):
 		old_mole.position.y = Game.world_y(Game.depth)
-	player.set_tool(Game.lv["tool"])
+	player.set_tool(PlayerScript.HAMMER + Game.lv["drill"] if Game.in_capsule() else Game.lv["tool"])
 	player.set_bucket(Game.load_kg / Game.cap_kg(), Game.current_layer()["base"])
 	floor_body.position.y = Game.world_y(Game.depth) - 0.1
 	player.climb_locked = dialog.active
 	# Der alte Maulwurf meldet sich von selbst, unten im Loch
-	if player.state == "bottom" and not dialog.active and not bench_ui.visible:
+	if player.state == "bottom" and not Game.in_capsule() and not dialog.active and not bench_ui.visible:
 		var e: Dictionary = Game.pending_for("mole")
 		if not e.is_empty():
 			_show_old_mole()
@@ -200,7 +229,7 @@ func _process(delta: float) -> void:
 		sonar_text = tr("Echolot: %s, noch %s") % [tr(Game.sonar_kind()["name"]), Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
 	hud.refresh(zone, p[0], p[1], {
 		"combo": combo, "combo_mult": _combo_mult(), "boosts": ", ".join(boosts),
-		"sonar": sonar_text, "aim_find": _aimed_find() >= 0, "bag": Game.bag.size(),
+		"sonar": sonar_text, "aim_find": _aimed_find() >= 0 or (Game.in_capsule() and drill.aims_at_crystal()), "bag": Game.bag.size(),
 		"quests": Game.quest_lines(), "helpers": Game.helper_rate(),
 		"player_depth": player.depth_m, "show_player": player.state != "bottom",
 	})
@@ -218,7 +247,7 @@ func _notification(what: int) -> void:
 
 # ---------- Graben ----------
 func _on_dig() -> void:
-	if cooldown > 0.0 or bench_ui.visible:
+	if cooldown > 0.0 or bench_ui.visible or _moving():
 		return
 	if dialog.active:
 		cooldown = 0.2
@@ -228,21 +257,91 @@ func _on_dig() -> void:
 		cooldown = 1.0
 		Game.toast.emit(base.DIG_HINT, "")
 		return
-	if player.state != "bottom":
+	if player.state != "bottom" or not player.landed():
 		return
 	var aimed := _aimed_find()
 	if aimed >= 0:
 		cooldown = 0.15
 		_collect(aimed)
 		return
+	if Game.in_capsule() and drill.aims_at_crystal():
+		cooldown = 0.3
+		_take_crystal()
+		return
 	var room := (Game.cap_kg() - Game.load_kg) / Game.KG_PER_M
 	if room <= 0.000001:
 		cooldown = 1.0
-		Game.toast.emit("Der Eimer ist voll. Ab nach oben mit F!", "warn")
+		Game.toast.emit(Game.text("full"), "warn")
 		return
-	cooldown = COOLDOWN[Game.lv["tool"]]
+	cooldown = Game.ch["cooldown"][mini(Game.role_lv("power"), Game.ch["cooldown"].size() - 1)]
 
-	# Takt: Schläge innerhalb von 0,8 s bauen ihn auf
+	var mult := _takt()
+	var at := _aim_point()
+	var hot := false      # Treffer im Riss
+	var burst := false
+	if Game.in_capsule():
+		if drill.aims_at_rock():
+			_hit_rock(mult)
+			return
+		if drill.on_crack(at):
+			hot = true
+			burst = drill.hit_crack()
+		if drill.crystal and not burst:
+			room = minf(room, drill.CRYSTAL_STEP)
+
+	var crit := randf() < (0.1 if Game.mod_is("crit") else 0.05)
+	var gold := _gold_on()
+	var power: float = float(Game.ch["dig_power"]) * Game.power() * mult * (5.0 if crit else 1.0) * (2.0 if hot else 1.0) * (BURST if burst else 1.0) * (1.5 if Game.mod_is("soft") else 1.0)
+	var r := Game.dig(power, room)
+	Game.load_kg += r["kg"]
+	Game.load_val += r["val"] * (5.0 if gold else 1.0)
+
+	player.do_swing()
+	player.shake = 0.05 if crit or burst else 0.02
+	if capsule and not burst:
+		player.shake *= 0.6   # der Hammer läuft durch, da reicht weniger
+	var L := Game.current_layer()
+	at.y = Game.world_y(Game.depth)
+	dirt.global_position = at
+	dirt.color = L["spot"]
+	dirt.restart()
+	_spawn_chunks(at, L, 9 if burst else (4 if crit else 2))
+	if crit or gold or hot:
+		sparks.global_position = at
+		sparks.color = Color.WHITE if crit else (Color("#ffcf3f") if gold else Color("#ff9a3c"))
+		sparks.amount = 30 if crit or burst else 10
+		sparks.restart()
+	if Game.in_capsule() or Game.lv["tool"] == 3:
+		# Im Riss klingt der Hammer mit jedem Treffer höher
+		Sfx.play("jack", randf_range(0.9, 1.1) if not hot else 1.0 + 0.04 * drill.crack_hits, -4.0)
+	else:
+		# Erde und Lehm klingen weich, ab Sandstein kratzt die Schaufel am Stein
+		Sfx.play("dig" if float(L["hard"]) < 2.0 else "dig_hard", randf_range(0.88, 1.12))
+	if crit or burst:
+		Sfx.play("crit", 0.85 if burst else 1.0)
+	elif gold:
+		Sfx.play("gold", randf_range(0.9, 1.3), -6.0)
+	if crit:
+		hud.show_gain(tr("GLÜCKSTREFFER") + " +" + Game.fmt_len(r["m"]), Color.WHITE)
+	elif burst:
+		hud.show_gain(tr("RISS OFFEN") + " +" + Game.fmt_len(r["m"]), Color("#ffb45a"))
+	elif gold:
+		hud.show_gain("GOLD ×5 +" + Game.fmt_len(r["m"]), Color("#ffcf3f"))
+	else:
+		hud.show_gain("+" + Game.fmt_len(r["m"]))
+	if randf() < Game.FIND_CHANCE * (2.0 if Game.mod_is("finds") else 1.0) * (2.0 if Game.flag("geoDone") else 1.0):
+		_spawn_find(_scatter(at), Game.roll_find())
+	# Herrn Krügers Ehering, sobald man ihm versprochen hat, die Augen offen zu halten
+	if not Game.in_capsule() and Game.flag("ringQuest") and not Game.flag("ringFound") and Game.depth >= 10.0 and not _ring_lying() \
+			and randf() < (0.12 if Game.depth >= 16.0 else 0.02):
+		_spawn_find(_scatter(at), Game.RING)
+	if Game.load_kg >= Game.cap_kg() - 0.000001:
+		Sfx.play("full")
+		Game.toast.emit(Game.text("full_now"), "warn")
+
+
+## Takt: Schläge innerhalb von 0,8 s bauen ihn auf. Gibt die Stärke des Schlags zurück.
+func _takt() -> float:
 	if clock - last_hit < 0.8:
 		combo += 2 if Game.mod_is("combo") else 1
 	else:
@@ -254,51 +353,106 @@ func _on_dig() -> void:
 	if level > combo_level:
 		hud.show_takt_level(mult)
 	combo_level = level
+	return mult
 
-	var crit := randf() < (0.1 if Game.mod_is("crit") else 0.05)
-	var gold := _gold_on()
-	var power := 0.03 * Game.power() * mult * (5.0 if crit else 1.0) * (1.5 if Game.mod_is("soft") else 1.0)
-	var r := Game.dig(power, room)
-	Game.load_kg += r["kg"]
-	Game.load_val += r["val"] * (5.0 if gold else 1.0)
 
-	player.do_swing()
-	player.shake = 0.05 if crit else 0.02
-	var L := Game.current_layer()
-	var at := _aim_point()
-	dirt.global_position = at
-	dirt.color = L["spot"]
-	dirt.restart()
-	_spawn_chunks(at, L, 4 if crit else 2)
-	if crit or gold:
-		sparks.global_position = at
-		sparks.color = Color.WHITE if crit else Color("#ffcf3f")
-		sparks.amount = 30 if crit else 10
-		sparks.restart()
-	if Game.lv["tool"] == 3:
-		Sfx.play("jack", randf_range(0.9, 1.1), -4.0)
+# ---------- Auf der Sohle, ab Kapitel 2 ----------
+func _on_event_started(kind: String) -> void:
+	if kind == "kristall":
+		Sfx.play("crit", 1.3, -6.0)
+		Sfx.play("find", 1.5)
+		Game.toast.emit("Kristalle in der Wand! Umsehen und anklicken, bevor der Hohlraum zufällt.", "gold")
 	else:
-		# Erde und Lehm klingen weich, ab Sandstein kratzt die Schaufel am Stein
-		Sfx.play("dig" if float(L["hard"]) < 2.0 else "dig_hard", randf_range(0.88, 1.12))
-	if crit:
-		Sfx.play("crit")
-	elif gold:
-		Sfx.play("gold", randf_range(0.9, 1.3), -6.0)
-	if crit:
-		hud.show_gain(tr("GLÜCKSTREFFER") + " +" + Game.fmt_len(r["m"]), Color.WHITE)
-	elif gold:
-		hud.show_gain("GOLD ×5 +" + Game.fmt_len(r["m"]), Color("#ffcf3f"))
-	else:
-		hud.show_gain("+" + Game.fmt_len(r["m"]))
-	if randf() < Game.FIND_CHANCE * (2.0 if Game.mod_is("finds") else 1.0) * (2.0 if Game.flag("geoDone") else 1.0):
-		_spawn_find(_scatter(at), Game.roll_find())
-	# Herrn Krügers Ehering, sobald man ihm versprochen hat, die Augen offen zu halten
-	if Game.flag("ringQuest") and not Game.flag("ringFound") and Game.depth >= 10.0 and not _ring_lying() \
-			and randf() < (0.12 if Game.depth >= 16.0 else 0.02):
-		_spawn_find(_scatter(at), Game.RING)
+		Sfx.play("crit", 0.6)
+		player.shake = 0.06
+		Game.toast.emit("Ein Brocken klemmt. Im Takt zerlegst du ihn am schnellsten.", "warn")
+
+
+func _on_blast_pressed() -> void:
+	blast_wanted = false
+	if drill == null or player.state != "bottom" or bench_ui.visible or dialog.active or drill.burning():
+		return
+	if not player.landed():
+		blast_wanted = true   # noch im Fallen gedrückt, gilt ab der Landung
+		return
 	if Game.load_kg >= Game.cap_kg() - 0.000001:
-		Sfx.play("full")
-		Game.toast.emit("Eimer voll! Ab nach oben mit F.", "warn")
+		Game.toast.emit(Game.text("full"), "warn")
+	elif not drill.can_place():
+		Game.toast.emit("Die Sprengladung war für diese Fahrt schon dran.", "")
+	else:
+		drill.place_charge(_aim_point())
+		Sfx.play("card", 0.7)
+
+
+## Die Ladung geht hoch. Der Aushub landet im Korb, auch wenn man schon fährt.
+func _on_blasted() -> void:
+	var room := (Game.cap_kg() - Game.load_kg) / Game.KG_PER_M
+	var hits: float = BLAST_HITS * float(Game.ch["dig_power"]) * Game.power() / float(Game.current_layer()["hard"])
+	var way: float = minf(Game.cap_kg() / Game.KG_PER_M * BLAST, hits) * (1.5 if drill.in_crack else 1.0)
+	var was := Game.depth
+	var r := Game.dig(1.0e9, minf(room, way))
+	Game.load_kg += r["kg"]
+	Game.load_val += r["val"] * (5.0 if _gold_on() else 1.0)
+	var at := Vector3(0, Game.world_y(was), 0)
+	_spawn_chunks(at, Game.current_layer(), 14)
+	for p in [dirt, sparks]:
+		p.global_position = at
+	dirt.color = Game.current_layer()["spot"]
+	dirt.restart()
+	sparks.color = Color("#ffb45a")
+	sparks.amount = 30
+	sparks.restart()
+	Sfx.play("crit", 0.45, 4.0)
+	Sfx.play("dig_hard", 0.4, 2.0)
+	Sfx.play("splash", 0.4)
+	player.shake = 0.12
+	hud.show_gain(tr("RUMMS") + " +" + Game.fmt_len(r["m"]), Color("#ffb45a"))
+	if player.state == "bottom":
+		player.shake = 0.25
+		Game.batt = maxf(0.5, Game.batt - BLAST_COOLANT)
+		Game.toast.emit("Das war zu nah. Die Ohren pfeifen, und zehn Sekunden Kühlmittel sind verdampft.", "warn")
+
+
+## Kristalle abgeschlagen: ein seltener Klumpen, und das Wasser aus dem Hohlraum kühlt.
+func _take_crystal() -> void:
+	var at: Vector3 = drill.take_crystal()
+	var F := Game.crystal_find()
+	Game.bag.append(F["id"])
+	Game.found_total += 1
+	Game.best_rarity = maxi(Game.best_rarity, int(F["r"]))
+	Game.batt = maxf(Game.batt, minf(Game.lamp_max(), Game.batt + CRYSTAL_COOLANT))
+	sparks.global_position = at
+	sparks.color = Color("#c9a8ff")
+	sparks.amount = 30
+	sparks.restart()
+	Sfx.play("crit", 1.2)
+	Sfx.play("splash", 1.2, -4.0)
+	hud.show_gain(tr("KRISTALL, Kühlmittel +%d s") % int(CRYSTAL_COOLANT), Color("#d9c2ff"))
+
+
+func _hit_rock(mult: float) -> void:
+	var at: Vector3 = drill.rock.position + Vector3(0, 0.45, 0)
+	player.do_swing()
+	player.shake = 0.02
+	_spawn_chunks(at, Game.current_layer(), 1)
+	sparks.global_position = at
+	sparks.color = Color("#d8d2ca")
+	sparks.amount = 10
+	sparks.restart()
+	Sfx.play("jack", 0.75 + 0.1 * mult, -4.0)
+	hud.show_gain("KNACK!" if mult >= 2.0 else "Klonk.", Color("#ffb45a") if mult >= 2.0 else Color("#fff3d6"))
+	drill.hit_rock(mult)
+
+
+## Im Brocken steckt gutes Gestein: Prämie auf den Korb, die nichts wiegt.
+func _on_rock_broken() -> void:
+	var bonus := roundf(Game.cap_kg() * float(Game.current_layer()["price"]) * ROCK_BONUS)
+	Game.load_val += bonus
+	player.shake = 0.07
+	Sfx.play("crit", 0.8)
+	Sfx.play("gold")
+	_spawn_chunks(_aim_point(), Game.current_layer(), 8)
+	hud.show_gain(tr("Brocken geknackt! +%s im Korb") % Game.fmt_eur(bonus), Color("#ffcf3f"))
 
 
 # ---------- Erdbrocken ----------
@@ -464,15 +618,18 @@ func _aimed_find() -> int:
 	var o := cam.global_position
 	var d := -cam.global_transform.basis.z
 	var best := -1
-	var best_t := 3.2
+	var reach := 3.2
+	var width := 0.17
 	for i in finds.size():
 		var c: Vector3 = finds[i]["node"].global_position + Vector3(0, 0.05, 0)
 		var t := (c - o).dot(d)
-		if t < 0.0 or t > best_t:
+		if t < 0.0 or t > reach:
 			continue
-		if (o + d * t).distance_to(c) < 0.17:
+		# Liegen zwei nebeneinander, gewinnt der, auf den man genauer zielt
+		var off := (o + d * t).distance_to(c)
+		if off < width:
 			best = i
-			best_t = t
+			width = off
 	return best
 
 
@@ -489,7 +646,7 @@ func _collect(i: int) -> void:
 		Game.bag.append(F["id"])
 		Game.found_total += 1
 		Game.best_rarity = maxi(Game.best_rarity, r)
-		Game.toast.emit(tr("Klumpen eingesammelt. Er %s (%s). Was drin ist, siehst du oben.") % [tr(Game.RARITY[r]["glow"]), tr(Game.RARITY[r]["name"])], "big" if r >= 2 else "")
+		Game.toast.emit(Game.text("found") % [tr(Game.RARITY[r]["glow"]), tr(Game.RARITY[r]["name"])], "big" if r >= 2 else "")
 	# Der Klumpen fliegt in die Hand
 	var node: Node3D = f["node"]
 	for c in node.get_children():
@@ -530,11 +687,16 @@ func _update_helpers(delta: float) -> void:
 		var r := Game.dig(rate * delta)
 		Game.eur += r["val"]
 		Game.total_eur += r["val"]
-	# Nachbarskinder graben sichtbar neben dir (höchstens sechs)
-	var want := mini(6, int(Game.n["kid"]))
+	var sorted := Game.sort_rate() * delta
+	Game.eur += sorted
+	Game.total_eur += sorted
+	# Nachbarskinder graben sichtbar neben dir (höchstens sechs), später sortieren sie am Aushubberg
+	_update_crew(delta)
+	var want := 0 if Game.at_camp() else mini(6, int(Game.n["kid"]))
+	kids.visible = want > 0
 	while kids.get_child_count() < want:
 		kids.add_child(_make_kid(kids.get_child_count()))
-	kids.position.y = Game.world_y(Game.depth)
+	kids.position.y = Game.world_y(0.0 if Game.visiting else Game.depth)
 	for child in kids.get_children():
 		var kid := child as Node3D
 		var ph: float = float(kid.get_meta("phase")) + delta * 5.0
@@ -543,14 +705,285 @@ func _update_helpers(delta: float) -> void:
 		arm.rotation.x = sin(ph) * 0.6 - 0.2
 		kid.position.y = absf(sin(ph)) * 0.03
 	# Maulwürfe werfen ab und zu Erde auf
-	if Game.n["mole"] > 0:
+	if Game.n["mole"] > 0 and not Game.at_camp():
 		mole_acc += delta * minf(3.0, Game.n["mole"] * 0.4)
 		if mole_acc > 1.0:
 			mole_acc = 0.0
 			var a := 0.6 + randf() * 5.0
-			dirt.global_position = Vector3(cos(a) * (Game.R - 0.3), Game.world_y(Game.depth), sin(a) * (Game.R - 0.3))
+			if Game.visiting:
+				dirt.global_position = GardenScript.sort_spot(randi() % 6) + Vector3(-0.8, 0.1, 0)
+			else:
+				dirt.global_position = Vector3(cos(a) * (Game.R - 0.3), Game.world_y(Game.depth), sin(a) * (Game.R - 0.3))
 			dirt.color = Game.current_layer()["base"]
 			dirt.restart()
+
+
+# ---------- Die Kolonne, ab Kapitel 2 ----------
+# Jeder Kauf ist unten zu sehen: erst auf der Sohle, dann auf Hängebühnen an der Wand,
+# Reihe für Reihe nach oben. Auf der Fahrt kommt man an allen vorbei.
+const FLOOR_SPOTS := {"kumpel": [0, 5, 8, 3, 7, 2], "bagger": [4, 1, 9, 6], "bohrer": [-0.22, 0.24, -0.66, 0.68]}   # Bohrer: Winkel vor der Leiter
+const WALL_ROWS := {"kumpel": [0.95, 3.0, 5.0, 7.0], "bagger": [2.3, 4.4, 6.4, 8.4], "bohrer": [9.4, 10.8, 12.2]}
+const WALL_ORDER := [4, 0, 8, 2, 6, 1, 7, 3, 5]     # neun Bühnen je Reihe, zwischen den Plätzen der Sohle
+const CREW_FROM := 1.0              # Winkel, zwischen denen die Kolonne steht, der Rest
+const CREW_TO := 5.0                # gehört Leiter und Becherwerken
+const ROPE_IN := 6.0                # so hoch über ihrem Platz seilen sich Neue ab
+const BELT_ANGLES := [5.55, 0.45, 5.8, 0.72, 5.3]
+const BUCKET_GAP := 0.6
+var crew_mesh := {}
+
+## Kumpel und Bagger arbeiten auf der Sohle, das Becherwerk leert den Korb.
+func _update_crew(delta: float) -> void:
+	var first := crew == null
+	if first:
+		if not Game.in_capsule():
+			return
+		crew = Node3D.new()
+		add_child(crew)
+	crew.visible = Game.at_camp()
+	crew.position.y = Game.world_y(Game.depth)
+	_fill_crew("kumpel", _make_kumpel, first)
+	_fill_crew("bagger", _make_digger, first)
+	_fill_crew("bohrer", _make_rig, first)
+	_fill_belts()
+	Game.haul(delta)
+	# Je mehr Becherwerke, desto flotter laufen sie, aber nur mit etwas im Korb
+	belt_t = fmod(belt_t + delta * (0.8 + Game.haul_rate() * 0.05 if Game.load_kg > 0.0 else 0.0), BUCKET_GAP)
+	for b in belts:
+		b.position.y = belt_t
+	var duck := 0.6 if drill and drill.burning() else 1.0
+	for w in crew.get_children():
+		if not w.has_meta("arm"):
+			continue
+		if w.has_meta("drop"):
+			_rope_in(w, delta)
+		# Eingespielte Leute schwingen auch schneller
+		var ph: float = float(w.get_meta("phase")) + delta * float(w.get_meta("pace")) * (1.0 + 0.3 * float(crew.get_meta(w.get_meta("id") + "_x", 0)))
+		w.set_meta("phase", ph)
+		var arm: Node3D = w.get_meta("arm")
+		if w.has_meta("spin"):
+			arm.rotation.y = fmod(ph, TAU)
+			arm.position.y = float(w.get_meta("spin")) + sin(ph * 0.23) * 0.05
+		else:
+			arm.rotation.x = sin(ph) * 0.55 - 0.15
+		# Brennt die Zündschnur, machen sich alle klein
+		w.scale.y = lerpf(w.scale.y, duck, 1.0 - exp(-delta * 8.0))
+	if player.state == "bottom":
+		if Game.ex.has("nose") and not finds.is_empty():
+			nose_t += delta
+			if nose_t > 1.5:
+				nose_t = 0.0
+				_collect(0)
+		if Game.follow_camp():
+			base.origin_changed()
+			base.refresh()
+			shaft.base_changed()
+
+
+## Stellt neue Leute auf. Wer gerade erst gekauft wurde, seilt sich ab, sobald man unten ist.
+func _fill_crew(id: String, make: Callable, at_once: bool) -> void:
+	var on_floor: Array = FLOOR_SPOTS[id]
+	var rows: Array = WALL_ROWS[id]
+	var have: int = crew.get_meta(id, 0)
+	var want := mini(on_floor.size() + rows.size() * WALL_ORDER.size(), int(Game.n[id]))
+	if have == want:
+		return
+	for i in range(have, want):
+		var up := i - on_floor.size()
+		var w: Node3D = make.call(i, up >= 0)
+		if up < 0 and id == "bohrer":
+			w.position = Vector3(cos(on_floor[i]), 0, sin(on_floor[i])) * (Game.R - 0.34)
+			w.rotation.y = atan2(-w.position.x, -w.position.z)
+		elif up < 0:
+			w.position = _around(float(on_floor[i]) / 9.0, 0.38)
+			# Bagger stehen schräg, sonst verdeckt der Arm die Risse
+			w.rotation.y = atan2(-w.position.x, -w.position.z) + (0.9 if id == "bagger" else 0.0)
+		else:
+			w.position = _around((WALL_ORDER[up % 9] + 0.5) / 9.0 * 0.95, 0.17)
+			w.position.y = rows[up / 9]
+			# Kumpel mit dem Gesicht zur Wand, Bagger der Länge nach
+			w.rotation.y = atan2(w.position.x, w.position.z) - (PI / 2.0 if id == "bagger" else 0.0)
+		w.set_meta("id", id)
+		w.set_meta("phase", randf() * 6.0)
+		crew.add_child(w)
+		if not at_once:
+			w.set_meta("spot", w.position)
+			w.set_meta("drop", -minf(0.35, 3.0 / (want - have)) * (i - have))   # einer nach dem anderen
+			w.visible = false
+	crew.set_meta(id, want)
+	for h in Game.HELPERS:
+		if h["id"] == id:
+			crew.set_meta(id + "_x", Game._doubled(h))
+
+
+## Am Seil die Wand runter, das letzte Stück zum eigenen Platz.
+func _rope_in(w: Node3D, delta: float) -> void:
+	if player.state != "bottom" or not player.landed() and not w.visible:
+		return
+	var t: float = float(w.get_meta("drop")) + delta
+	w.set_meta("drop", t)
+	if t < 0.0:
+		return
+	w.visible = true
+	var spot: Vector3 = w.get_meta("spot")
+	var k := minf(1.0, t / 0.9)
+	var wall := Vector3(spot.x, 0, spot.z).normalized() * (Game.R - 0.17)
+	var at := wall.lerp(Vector3(spot.x, 0, spot.z), smoothstep(0.75, 1.0, k))
+	w.position = Vector3(at.x, spot.y + ROPE_IN * (1.0 - k) * (1.0 - k), at.z)
+	if k >= 1.0:
+		w.position = spot
+		w.scale.y = 0.75   # federt beim Aufkommen kurz nach
+		w.remove_meta("drop")
+		Sfx.play("knock", randf_range(0.8, 1.1), -8.0)
+
+
+## Platz auf dem Bogen der Kolonne, t von 0 bis 1.
+func _around(t: float, inset: float) -> Vector3:
+	var a := lerpf(CREW_FROM, CREW_TO, t)
+	return Vector3(cos(a), 0, sin(a)) * (Game.R - inset)
+
+
+## Netze werden je Aussehen nur einmal gebaut, danach stehen alle auf denselben.
+func _crew_part(key: String, build: Callable) -> Mesh:
+	if not crew_mesh.has(key):
+		crew_mesh[key] = Craft.melt(build.call())
+	return crew_mesh[key]
+
+
+## Brett an zwei Seilen.
+func _stage(g: Node3D, w: float) -> void:
+	Craft.box(g, Vector3(w, 0.035, 0.26), Color("#8c6235"), Vector3(0, -0.02, 0))
+	for x in [-0.5, 0.5]:
+		Craft.cyl(g, 0.01, 0.01, 1.9, Color("#c9b78f"), Vector3(x * (w - 0.04), 0.94, 0), Vector3.ZERO, 4)
+
+
+func _make_kumpel(i: int, on_wall: bool) -> Node3D:
+	var g := Node3D.new()
+	var v := i % 12
+	Craft.place(g, _crew_part("kumpel%d%s" % [v, on_wall], func() -> Node3D:
+		var b := Node3D.new()
+		b.add_child(Craft.person({"shirt": ["#d9772b", "#3f6b8f", "#7c8a3a", "#a8443a"][v % 4], "pants": ["#3a3f47", "#4a3f33", "#2f4256"][v / 4], "skin": ["#c98f64", "#f0c9a0", "#8f5f41", "#e3b894"][(v + v / 4) % 4],
+			"hard": ["#f2c14e", "#f4f4f0", "#f2c14e", "#d8503c", "#5b9bd0"][v % 5], "short": true, "smile": 0.2, "h": 0.6 if on_wall else 0.68, "arms": [0.5, 0.9]}))
+		if on_wall:
+			_stage(b, 0.42)
+		return b))
+	var arm := Node3D.new()
+	arm.position = Vector3(0.12, 0.7, 0.05) if on_wall else Vector3(0.12, 0.78, 0.18)
+	g.add_child(arm)
+	Craft.place(arm, _crew_part("hacke", func() -> Node3D:
+		var b := Node3D.new()
+		Craft.cyl(b, 0.016, 0.016, 0.5, Color("#a0763f"), Vector3(0, -0.1, 0.14), Vector3(0.9, 0, 0))
+		Craft.box(b, Vector3(0.03, 0.04, 0.32), Color("#7d8388"), Vector3(0, -0.25, 0.33), Vector3(0.9 - PI / 2.0, 0, 0))
+		return b))
+	if on_wall:
+		arm.scale = Vector3.ONE * 0.6
+	g.set_meta("arm", arm)
+	g.set_meta("pace", randf_range(5.2, 6.8))
+	return g
+
+
+func _make_digger(i: int, on_wall: bool) -> Node3D:
+	var g := Node3D.new()
+	var v := i % 4
+	var paint := Color(["#f2b61f", "#d9772b", "#5b9bd0", "#c9503f"][v])
+	var size := 0.68 if on_wall else 0.9
+	Craft.place(g, _crew_part("bagger%d%s" % [v, on_wall], func() -> Node3D:
+		var b := Node3D.new()
+		var body := Node3D.new()
+		body.scale = Vector3.ONE * size
+		b.add_child(body)
+		for x in [-0.15, 0.15]:
+			Craft.box(body, Vector3(0.09, 0.1, 0.46), Color("#33302c"), Vector3(x, 0.05, 0))
+		Craft.box(body, Vector3(0.32, 0.14, 0.36), paint, Vector3(0, 0.18, -0.04))
+		Craft.box(body, Vector3(0.18, 0.22, 0.2), Color("#b9dff0"), Vector3(-0.05, 0.35, -0.02))
+		Craft.box(body, Vector3(0.22, 0.03, 0.24), paint.darkened(0.15), Vector3(-0.05, 0.475, -0.02))
+		if on_wall:
+			var stage := Node3D.new()
+			stage.rotation.y = PI / 2.0
+			_stage(stage, 0.56)
+			b.add_child(stage)
+		return b))
+	var arm := Node3D.new()
+	arm.position = Vector3(0.1, 0.25, 0.12) * size
+	arm.scale = Vector3.ONE * size
+	g.add_child(arm)
+	Craft.place(arm, _crew_part("arm%d" % v, func() -> Node3D:
+		var b := Node3D.new()
+		Craft.box(b, Vector3(0.05, 0.05, 0.34), paint, Vector3(0, 0.09, 0.14), Vector3(-0.6, 0, 0))
+		Craft.box(b, Vector3(0.045, 0.3, 0.045), paint.darkened(0.1), Vector3(0, 0.05, 0.31), Vector3(-0.25, 0, 0))
+		Craft.box(b, Vector3(0.15, 0.1, 0.12), Color("#5c646b"), Vector3(0, -0.12, 0.33), Vector3(0.4, 0, 0))
+		return b))
+	g.set_meta("arm", arm)
+	g.set_meta("pace", randf_range(2.8, 3.6))
+	return g
+
+
+## Brunnenbohrer: ein Dreibein mit Motor, in der Mitte dreht sich die Schnecke.
+func _make_rig(i: int, on_wall: bool) -> Node3D:
+	var g := Node3D.new()
+	var v := i % 3
+	var paint := Color(["#3f8f7a", "#b8402c", "#e8e2d0"][v])
+	var size := 0.62 if on_wall else 1.0
+	Craft.place(g, _crew_part("rig%d%s" % [v, on_wall], func() -> Node3D:
+		var b := Node3D.new()
+		var body := Node3D.new()
+		body.scale = Vector3.ONE * size
+		b.add_child(body)
+		for k in 3:
+			var a := k * TAU / 3.0 + 0.5
+			Craft.cyl(body, 0.016, 0.022, 1.22, Color("#5c646b"), Vector3(cos(a) * 0.12, 0.6, sin(a) * 0.12), Vector3(sin(a) * -0.2, 0, cos(a) * 0.2), 5)
+		Craft.box(body, Vector3(0.2, 0.2, 0.2), paint, Vector3(0, 1.12, 0))
+		Craft.cyl(body, 0.05, 0.05, 0.1, Color("#33302c"), Vector3(0, 1.27, 0))
+		Craft.box(body, Vector3(0.13, 0.08, 0.02), Color("#f3eee2"), Vector3(0, 1.12, 0.105))
+		if on_wall:
+			_stage(b, 0.46)
+		return b))
+	var arm := Node3D.new()
+	arm.scale = Vector3.ONE * size
+	arm.position.y = 0.06
+	g.add_child(arm)
+	Craft.place(arm, _crew_part("schnecke", func() -> Node3D:
+		var b := Node3D.new()
+		Craft.cyl(b, 0.02, 0.02, 0.95, Color("#8b9299"), Vector3(0, 0.5, 0), Vector3.ZERO, 6)
+		for k in 7:
+			Craft.box(b, Vector3(0.15, 0.018, 0.06), Color("#c9924a"), Vector3(0, 0.06 + k * 0.09, 0), Vector3(0, k * 0.9, 0.25))
+		return b))
+	g.set_meta("arm", arm)
+	g.set_meta("spin", 0.06)
+	g.set_meta("pace", randf_range(7.0, 9.0))
+	return g
+
+
+## Fünf Schienenpaare passen an die Wand, danach bekommt jedes doppelt so viele Becher.
+func _fill_belts() -> void:
+	var want := mini(BELT_ANGLES.size() * 2, int(Game.n.get("band", 0)))
+	while belts.size() < want:
+		var i := belts.size()
+		var a: float = BELT_ANGLES[i % BELT_ANGLES.size()]
+		var holder := Node3D.new()
+		holder.position = Vector3(cos(a), 0, sin(a)) * (Game.R - 0.12)
+		holder.rotation.y = atan2(-cos(a), -sin(a))
+		crew.add_child(holder)
+		var lift := 0.0
+		if i < BELT_ANGLES.size():
+			Craft.place(holder, _crew_part("schiene", func() -> Node3D:
+				var b := Node3D.new()
+				for x in [-0.14, 0.14]:
+					Craft.box(b, Vector3(0.03, 16.0, 0.03), Color("#5c646b"), Vector3(x, 8.0, 0))
+				return b))
+		else:
+			lift = BUCKET_GAP / 2.0
+		var cups := Node3D.new()
+		var shifted := Node3D.new()
+		shifted.position.y = lift
+		cups.add_child(shifted)
+		holder.add_child(cups)
+		Craft.place(shifted, _crew_part("becher", func() -> Node3D:
+			var b := Node3D.new()
+			for k in 25:
+				Craft.box(b, Vector3(0.22, 0.12, 0.12), Color("#d99a1b"), Vector3(0, 0.1 + k * BUCKET_GAP, 0.05))
+				Craft.ball(b, 0.08, Color("#8d8782"), Vector3(0, 0.17 + k * BUCKET_GAP, 0.05), Vector3(1.1, 0.6, 0.6))
+			return b))
+		belts.append(cups)
 
 
 func _make_kid(i: int) -> Node3D:
@@ -574,6 +1007,11 @@ func _make_kid(i: int) -> Node3D:
 	arm.add_child(blade)
 	g.set_meta("arm", arm)
 	g.set_meta("phase", randf() * 6.0)
+	if Game.visiting:
+		g.position = GardenScript.sort_spot(i)
+		var to: Vector3 = GardenScript.HILL_POS - g.position
+		g.rotation.y = atan2(to.x, to.z)
+		return g
 	# Rund um die Wand verteilt, die Leiterseite bleibt frei, Blick zur Mitte
 	var a := 0.7 + (float(i) / 6.0) * (TAU - 1.4)
 	var x := cos(a) * (Game.R - 0.38)
@@ -681,7 +1119,7 @@ func _update_bonus(delta: float) -> void:
 	if step > last_bonus_step:
 		last_bonus_step = step
 		if step % 5 == 0:
-			Game.toast.emit(tr("Tiefenbonus %s! Je länger du unten bleibst, desto mehr ist der Eimer wert.") % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
+			Game.toast.emit(Game.text("bonus") % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
 
 
 ## Goldader: etwa alle ein bis zwei Minuten leuchtet die Sohle 10 Sekunden lang golden.
@@ -700,11 +1138,30 @@ func _update_gold(delta: float) -> void:
 
 
 func _on_descend() -> void:
+	# Das Lager zieht mit, bevor es losgeht. Von innen sieht man davon nichts.
+	if Game.in_capsule() and Game.follow_camp():
+		player.depth_m = Game.base_depth
+		player.capsule_m = Game.base_depth
+		Game.origin = Game.base_depth - 0.001   # sonst hält _update_origin() den alten Stand für nah genug
+		player.position.y = Game.world_y(player.depth_m)
+		shaft.origin_changed()
+		Look.set_origin(Game.origin)
+		base.origin_changed()
+		base.refresh()
+		shaft.base_changed()
 	var m := Game.roll_mod()
+	if capsule:
+		capsule.push_button()
+		if not Game.flag("crackHint"):
+			Game.flags["crackHint"] = true
+			Game.toast.emit("Unten geht die Klappe auf, dann bist du dran. Ziel auf die glühenden Risse, da zählt jeder Schlag doppelt.", "big")
+			Game.toast.emit("Mit R legst du eine Sprengladung, eine pro Fahrt. Danach zügig einsteigen.", "")
+	if m.is_empty():
+		return
 	Sfx.play("card")
 	if m["id"] == "gold":
 		gold_timer = 10.0
-	hud.show_mod_card(tr("Gang %d%s") % [Game.trips + 1, (tr(", Serie %d") % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
+	hud.show_mod_card(Game.text("trip") % [Game.trips + 1, (tr(", Serie %d") % Game.streak) if Game.streak > 0 else ""], m["name"], m["desc"])
 
 
 ## Wo trifft der Blick die Sohle?
@@ -727,6 +1184,8 @@ func _aim_point() -> Vector3:
 
 # ---------- An der Basis ankommen, Verkaufen, Ohnmacht ----------
 func _on_arrived_base() -> void:
+	if drill and drill.burning():
+		drill.blast()   # vor dem Abladen, damit der Aushub noch mitkommt
 	var items: Array = Game.bag.duplicate()
 	Game.bag.clear()
 	var knapp := Game.batt / Game.lamp_max() < 0.1 and Game.below_base(Game.depth) > 3.0 and (Game.load_kg > 0.0 or not items.is_empty())
@@ -745,21 +1204,26 @@ func _end_trip() -> void:
 	under_t = 0.0
 	last_bonus_step = 0
 	gold_until = -1.0
+	if drill:
+		drill.end_trip()
 
 
 func _update_lamp(delta: float) -> void:
 	if player.below_base() <= 1.0 or bench_ui.visible:
+		return
+	# In Kapitel 2 läuft das Kühlmittel auf der Sohle und auf der Rückfahrt, nicht auf dem Weg runter
+	if Game.in_capsule() and player.state == "climb" and player.climb_dir < 0:
 		return
 	Game.batt -= delta
 	var ratio := Game.batt / Game.lamp_max()
 	if ratio < 0.3 and warned < 1:
 		warned = 1
 		Sfx.play("warn")
-		Game.toast.emit("Die Lampe wird schwach!", "warn")
+		Game.toast.emit(Game.text("low"), "warn")
 	if ratio < 0.1 and warned < 2:
 		warned = 2
 		Sfx.play("warn", 1.2)
-		Game.toast.emit("Gleich ist es zappenduster! Hoch, sofort!", "warn")
+		Game.toast.emit(Game.text("very_low"), "warn")
 	if Game.batt <= 0.0:
 		_faint()
 
@@ -776,18 +1240,20 @@ func _faint() -> void:
 	if not items.is_empty():
 		get_tree().create_timer(1.5).timeout.connect(_queue_reveal.bind(items))
 	if lost > 0:
-		Game.toast.emit(tr("%d Klumpen sind beim Rausziehen verloren gegangen.") % lost, "warn")
+		Game.toast.emit(Game.text("lost") % lost, "warn")
 	var had_streak := Game.streak
 	Game.streak = 0
 	_end_trip()
 	player.place_at_base()
-	Game.toast.emit("Licht aus! Die Nachbarskinder haben dich rausgezogen. Der Eimer ist weg, dein Stolz auch.", "warn")
+	Game.toast.emit(Game.text("faint"), "warn")
 	if had_streak > 1:
-		Game.toast.emit(tr("Deine Serie von %d Gängen ist gerissen.") % had_streak, "warn")
+		Game.toast.emit(Game.text("streak_lost") % had_streak, "warn")
 	Game.save_game()
 
 
 func _on_use() -> void:
+	if _moving():
+		return
 	if dialog.active:
 		dialog.advance()
 		return
@@ -803,7 +1269,9 @@ func _on_use() -> void:
 		else:
 			dialog.start(e)
 		return
-	if base.at_bench():
+	if Game.at_camp() and base.at_lift():
+		_visit(true)
+	elif base.at_bench():
 		player.input_enabled = false
 		hud.visible = false
 		bench_ui.open()
@@ -816,28 +1284,163 @@ func _prompt(zone: String) -> Array:
 		return ["", false]
 	match player.state:
 		"bottom":
+			if drill and drill.burning():
+				return [tr("F  Zündschnur brennt: %d. Ab in die Kapsel!") % ceili(drill.fuse), true]
 			if Game.load_kg >= Game.cap_kg() - 0.000001:
-				return ["F  Eimer voll. Hochklettern und verkaufen!", true]
+				return [Game.text("p_full"), true]
 			if zone == "riskant":
-				return ["F  Riskant! Jetzt hoch, sonst wird es dunkel!", true]
+				return [Game.text("p_risky"), true]
 			if zone == "knapp":
-				return ["F  Die Lampe wird knapp. Bald hochklettern!", true]
+				return [Game.text("p_low"), true]
+			if Game.in_capsule():
+				if drill.aims_at_crystal():
+					return ["Klick  Kristalle abschlagen", true]
+				if drill.aims_at_rock():
+					return ["Klick  Brocken zerlegen", false]
 			if _aimed_find() >= 0:
 				return ["Klick  Klumpen aufheben", false]
 			if _gold_on():
 				return ["Klick  Goldader! Schnell, jeder Schlag ×5", true]
-			return ["Klick  graben   ·   F  hochklettern", false]
+			return [Game.text("p_blast" if drill and drill.can_place() else "p_dig"), false]
 		"climb":
-			return ["Klettert hoch   ·   F  umkehren" if player.climb_dir > 0 else "Klettert runter   ·   F  umkehren", false]
+			if drill and drill.burning():
+				return [tr("Zündschnur brennt: %d") % ceili(drill.fuse), true]
+			return [Game.text("p_up" if player.climb_dir > 0 else "p_down"), false]
 		_:
 			if dialog.active:
 				return ["", false]
 			var npc: String = base.near_npc()
 			if npc != "":
 				return [tr("E  Mit %s reden") % tr(Game.NPCS[npc]["short"]), false]
+			if Game.visiting:
+				return [Game.text("p_garden"), false]
+			if Game.at_camp() and base.at_lift():
+				return [Game.text("p_lift"), false]
 			if base.at_bench():
 				return ["E  Werkbank öffnen", false]
-			return [tr("F  Wieder runter, Gang %d") % (Game.trips + 1), false]
+			return [Game.text("p_base") % (Game.trips + 1), false]
+
+
+# ---------- Basis wechseln ----------
+## Baut die Basis des aktuellen Kapitels und, wenn nötig, die Kapsel.
+func _build_base() -> void:
+	if base:
+		base.queue_free()
+	base = (StationScript if Game.at_camp() else GardenScript).new()
+	base.player = player
+	base.dialog = dialog
+	add_child(base)
+	player.base = base
+	# Im Lager gibt es keinen Himmel, auch nicht als Spiegelung in den Pfützen
+	var camp := Game.at_camp()
+	env.background_mode = Environment.BG_COLOR if camp else Environment.BG_SKY
+	env.background_color = Color("#0b0908")
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR if camp else Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_color = Color("#c9b8a0") if camp else Color.BLACK
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED if camp else Environment.REFLECTION_SOURCE_BG
+	if Game.in_capsule() and capsule == null:
+		capsule = CapsuleScript.new()
+		capsule.player = player
+		add_child(capsule)
+		drill = DrillScript.new()
+		drill.player = player
+		drill.event_started.connect(_on_event_started)
+		drill.blasted.connect(_on_blasted)
+		drill.rock_broken.connect(_on_rock_broken)
+		add_child(drill)
+
+
+func _build_curtain() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	add_child(layer)
+	curtain = ColorRect.new()
+	curtain.color = Color("#14100d")
+	curtain.set_anchors_preset(Control.PRESET_FULL_RECT)
+	curtain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	curtain.visible = false
+	layer.add_child(curtain)
+
+
+## Läuft gerade ein Umzug? Solange sind Graben und Werkbank gesperrt.
+func _moving() -> bool:
+	return curtain.visible
+
+
+## Blendet ab, führt change aus, setzt den Spieler an die neue Basis und blendet wieder auf.
+func _change_base(change: Callable) -> void:
+	if _moving():
+		return
+	player.input_enabled = false
+	curtain.modulate.a = 0.0
+	curtain.visible = true
+	var tw := create_tween()
+	tw.tween_property(curtain, "modulate:a", 1.0, 0.5)
+	tw.tween_callback(func():
+		if change.call():
+			_base_changed())
+	tw.tween_interval(0.5)
+	tw.tween_property(curtain, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(func():
+		curtain.visible = false
+		player.input_enabled = true)
+
+
+func _base_changed() -> void:
+	for f in finds:
+		f["node"].queue_free()
+	finds.clear()
+	_end_trip()
+	_arrive()
+	Sfx.play("full", 0.7)
+
+
+## Stellt den Spieler an die Basis und richtet die Welt nach ihr aus.
+func _arrive() -> void:
+	player.place_at_base()
+	_update_origin()
+	base.origin_changed()
+	base.refresh()
+	shaft.base_changed()
+
+
+## Mit dem Aufzug in den Garten (up) oder zurück ins Lager. Klumpen in der Sohle bleiben liegen.
+func _visit(up: bool) -> void:
+	if _moving() or dialog.active:
+		return
+	Sfx.play("jack", 0.5, -10.0)
+	_change_base(func() -> bool:
+		Game.visiting = up
+		for k in kids.get_children():
+			kids.remove_child(k)   # die Kinder stehen gleich woanders
+			k.queue_free()
+		_build_base()
+		_arrive()
+		if up and not Game.flag("wasBack"):
+			Game.flags["wasBack"] = true
+			Game.toast.emit("Tageslicht! Das gibt es also noch.", "big")
+		return false)
+
+
+func _on_capsule_chosen() -> void:
+	bench_ui.close_ui()
+	_change_base(func() -> bool:
+		if not Game.buy_capsule():
+			return false
+		_build_base()
+		Game.toast.emit("Willkommen im Bohrlager. Gegraben wird weiter von Hand, nur der Weg ist kürzer.", "big")
+		Game.toast.emit("Die Kapsel steht über dem Loch. Mit F steigst du ein.", "")
+		Game.toast.emit("Im Lager fährt ein Aufzug. Der Garten ist noch da, wo er war.", "")
+		return true)
+
+
+func _on_move_chosen() -> void:
+	bench_ui.close_ui()
+	_change_base(func() -> bool:
+		if not Game.move_base():
+			return false
+		Game.toast.emit(tr("Umgezogen! Das Lager steht jetzt auf %s m. Der Kaffee ist noch warm.") % Game.fmt_num(Game.base_depth), "big")
+		return true)
 
 
 # ---------- Nullpunkt der Welt ----------
@@ -847,7 +1450,7 @@ func _prompt(zone: String) -> Array:
 func _update_origin() -> void:
 	var want := Game.origin
 	if player.state == "base":
-		want = Game.base_depth
+		want = Game.here_depth()
 	elif absf(player.depth_m - Game.origin) > ORIGIN_REACH:
 		want = snappedf(player.depth_m, 250.0)
 	if want == Game.origin:
@@ -873,13 +1476,13 @@ func _update_light() -> void:
 	var under: float = player.depth_m
 	var day := clampf(1.0 - under / 7.0, 0.0, 1.0)
 	sun.light_energy = 1.2 * day
-	env.ambient_light_energy = 0.04 + 0.96 * day
+	env.ambient_light_energy = (0.3 if Game.at_camp() else 0.04) + 0.96 * day
 	var ratio := clampf(Game.batt / Game.lamp_max(), 0.0, 1.0)
 	var flick := 1.0
-	if ratio < 0.25 and randf() < (0.25 - ratio) * 1.2:
+	if not Game.in_capsule() and ratio < 0.25 and randf() < (0.25 - ratio) * 1.2:
 		flick = 0.15
 	var on := 1.0 if Game.batt > 0.0 else 0.0
-	player.lamp.light_energy = (1.8 + Game.lv["lamp"] * 0.5) * flick * on
+	player.lamp.light_energy = (1.8 + Game.lv["lamp"] * 0.5) * flick * on * (0.35 if Game.in_capsule() and player.state == "climb" else 1.0)
 	player.lamp.spot_range = 18.0 + Game.lv["lamp"] * 8.0
 	player.near_light.light_energy = 0.35 * flick * on
 	player.lamp.visible = under > 0.5
@@ -979,5 +1582,3 @@ func _build_gold_disc() -> void:
 	gold_disc.material_override = gold_mat
 	gold_disc.visible = false
 	add_child(gold_disc)
-
-

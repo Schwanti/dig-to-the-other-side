@@ -159,6 +159,26 @@ Preis und Härte steigen etwa gleich. Neues Gestein bremst also die Meter, aber 
 
 **Spieltest:** Wie lange dauert es wirklich, und wird es im Gabbro zäh?
 
+## Paket 13c: Du zeigst, sie graben (Testfassung)
+
+Anlass: Unten fühlte es sich nach Klicksimulator an. Man tat vom ersten bis zum letzten Kilometer dasselbe, und Kaufen war keine Entscheidung.
+
+| Stelle | Tempo | Geld | Dazu |
+| --- | --- | --- | --- |
+| Erzader | ×0,4 | ×3 bis ×3,8 | |
+| Weiche Stelle | ×2,4 bis ×3,6 | ×0,25 | |
+| Hohlraum | ×1 | ×0,8 | nach der Hälfte ein Fund, etwa 70 s Verdienst, oder zu 20 bis 60 % Wasser: 15 s Stillstand |
+
+- **Dauer:** 75 Sekunden, auch während man oben ist. Danach hängen neue Schilder. Wer nicht wählt, gräbt normal weiter.
+- **Gilt für alle:** Tempo und Geld zählen für Kolonne und eigenes Graben.
+- **Werkzeug** stärkt auch die Kolonne: ×1,1 / 1,2 / 1,35 / 1,5.
+- **Tiefenprämie** alle 5 km, ein Viertel des Gesteinswerts. Ohne sie wäre Tiefe nach dem letzten Auftrag nichts wert.
+- **Raus:** Risse, Kristalle in der Wand, Brocken, Goldader, Fahrt-Karten und die meisten Meldungen (nur Kapitel 2).
+
+**Simulation** (vereinfacht, nur zum Vergleichen): Wer immer dieselbe Stelle nimmt, braucht bis 35 km 16 bis 19 Minuten, wer mitdenkt 13 und nutzt alle drei. Ohne Stellen sind es 18.
+
+**Spieltest:** Eine Minute die Maus loslassen. Überlegt man trotzdem, welche Stelle als Nächstes dran ist? Erst danach kommen Spezialisierung bei 5, 15 und 30 Helfern und Projekte aus Funden.
+
 ## Paket 12b: ursprünglicher Entwurf für Hitze und Ereignisse
 
 Offen sind daraus noch der Wassereinbruch und die Erzader.

@@ -17,12 +17,9 @@ const Craft := preload("res://scripts/craft.gd")
 const Paper := preload("res://scripts/paper.gd")
 const SHIRTS := ["#3c8dde", "#e0533d", "#46b06a", "#f2b632", "#a05cc9", "#e07ab0"]
 const ORIGIN_REACH := 1000.0
-const BURST := 6.0             # so viele Schläge auf einmal bringt ein aufgesprungener Riss
 const BLAST := 0.25            # Anteil eines vollen Korbs, den eine Sprengladung löst,
 const BLAST_HITS := 220.0      # aber nie mehr, als so viele Schläge schaffen würden
 const BLAST_COOLANT := 10.0    # s Kühlmittel, die es kostet, daneben zu stehen
-const CRYSTAL_COOLANT := 5.0   # s Kühlmittel aus einem Kristall-Hohlraum
-const ROCK_BONUS := 0.15       # Anteil eines vollen Korbs für einen geknackten Brocken
 
 # Ohne festen Typ, damit die eigenen Eigenschaften der Skripte (state, cam, refresh …) erreichbar sind
 var base                     # die Basis des Kapitels: garden.gd oder station.gd
@@ -154,6 +151,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		hud.visible = false
 		menu.open_pause()
 		get_viewport().set_input_as_handled()
+	elif Game.mouse_captured and not bench_ui.visible and not dialog.active and (event.is_action_pressed("site1") or event.is_action_pressed("site2") or event.is_action_pressed("site3")):
+		_choose_site(0 if event.is_action_pressed("site1") else (1 if event.is_action_pressed("site2") else 2))
 	elif event.is_action_pressed("mute"):
 		Sfx.muted = not Sfx.muted
 		AudioServer.set_bus_mute(0, Sfx.muted)   # auch die Musik
@@ -165,10 +164,13 @@ func _process(delta: float) -> void:
 	clock += delta
 	# Presslufthammer: gedrückt halten hämmert von selbst
 	if Game.role_lv("power") >= int(Game.ch["auto_from"]) and Input.is_action_pressed("dig") and Game.mouse_captured:
-		_on_dig()
+		_on_dig(false)
 
 	# Vor dem Schacht, sonst hängt der Boden der Kolonne ein Bild hinterher
+	Game.update_site(delta)
 	_update_helpers(delta)
+	if Game.in_capsule():
+		Game.check_prize()
 	_update_origin()
 	_update_lamp(delta)
 	shaft.update_depth(Game.depth, player.depth_m)
@@ -224,12 +226,14 @@ func _process(delta: float) -> void:
 		boosts.append(tr("Serie %d %s") % [Game.streak, Game.fmt_x(Game.streak_mult())])
 	if not Game.mod.is_empty():
 		boosts.append(tr(Game.mod["name"]))
+	if not Game.site.is_empty():
+		boosts.append(tr("%s, noch %d s") % [tr(Game.site["name"]), ceili(float(Game.site["left"]))])
 	var sonar_text := ""
 	if not Game.sonar.is_empty():
 		sonar_text = tr("Echolot: %s, noch %s") % [tr(Game.sonar_kind()["name"]), Game.fmt_len(maxf(0.0, float(Game.sonar["d"]) - Game.depth))]
 	hud.refresh(zone, p[0], p[1], {
 		"combo": combo, "combo_mult": _combo_mult(), "boosts": ", ".join(boosts),
-		"sonar": sonar_text, "aim_find": _aimed_find() >= 0 or (Game.in_capsule() and drill.aims_at_crystal()), "bag": Game.bag.size(),
+		"sonar": sonar_text, "aim_find": _aimed_find() >= 0 or (Game.in_capsule() and drill.aimed_sign() >= 0), "bag": Game.bag.size(),
 		"quests": Game.quest_lines(), "helpers": Game.helper_rate(),
 		"player_depth": player.depth_m, "show_player": player.state != "bottom",
 	})
@@ -246,7 +250,11 @@ func _notification(what: int) -> void:
 
 
 # ---------- Graben ----------
-func _on_dig() -> void:
+## fresh = gerade erst geklickt. Gehalten wird nur gegraben, sonst träfe man aus Versehen ein Schild.
+func _on_dig(fresh := true) -> void:
+	if fresh and Game.in_capsule() and not bench_ui.visible and not dialog.active and drill.aimed_sign() >= 0:
+		_choose_site(drill.aimed_sign())
+		return
 	if cooldown > 0.0 or bench_ui.visible or _moving():
 		return
 	if dialog.active:
@@ -264,67 +272,49 @@ func _on_dig() -> void:
 		cooldown = 0.15
 		_collect(aimed)
 		return
-	if Game.in_capsule() and drill.aims_at_crystal():
-		cooldown = 0.3
-		_take_crystal()
-		return
 	var room := (Game.cap_kg() - Game.load_kg) / Game.KG_PER_M
 	if room <= 0.000001:
 		cooldown = 1.0
-		Game.toast.emit(Game.text("full"), "warn")
+		Game.hint(Game.text("full"), "warn")
 		return
 	cooldown = Game.ch["cooldown"][mini(Game.role_lv("power"), Game.ch["cooldown"].size() - 1)]
 
 	var mult := _takt()
 	var at := _aim_point()
-	var hot := false      # Treffer im Riss
-	var burst := false
-	if Game.in_capsule():
-		if drill.aims_at_rock():
-			_hit_rock(mult)
-			return
-		if drill.on_crack(at):
-			hot = true
-			burst = drill.hit_crack()
-		if drill.crystal and not burst:
-			room = minf(room, drill.CRYSTAL_STEP)
 
 	var crit := randf() < (0.1 if Game.mod_is("crit") else 0.05)
 	var gold := _gold_on()
-	var power: float = float(Game.ch["dig_power"]) * Game.power() * mult * (5.0 if crit else 1.0) * (2.0 if hot else 1.0) * (BURST if burst else 1.0) * (1.5 if Game.mod_is("soft") else 1.0)
+	var power: float = float(Game.ch["dig_power"]) * Game.power() * mult * (5.0 if crit else 1.0) * (1.5 if Game.mod_is("soft") else 1.0)
 	var r := Game.dig(power, room)
 	Game.load_kg += r["kg"]
 	Game.load_val += r["val"] * (5.0 if gold else 1.0)
 
 	player.do_swing()
-	player.shake = 0.05 if crit or burst else 0.02
-	if capsule and not burst:
+	player.shake = 0.05 if crit else 0.02
+	if capsule:
 		player.shake *= 0.6   # der Hammer läuft durch, da reicht weniger
 	var L := Game.current_layer()
 	at.y = Game.world_y(Game.depth)
 	dirt.global_position = at
 	dirt.color = L["spot"]
 	dirt.restart()
-	_spawn_chunks(at, L, 9 if burst else (4 if crit else 2))
-	if crit or gold or hot:
+	_spawn_chunks(at, L, 4 if crit else 2)
+	if crit or gold:
 		sparks.global_position = at
-		sparks.color = Color.WHITE if crit else (Color("#ffcf3f") if gold else Color("#ff9a3c"))
-		sparks.amount = 30 if crit or burst else 10
+		sparks.color = Color.WHITE if crit else Color("#ffcf3f")
+		sparks.amount = 30 if crit else 10
 		sparks.restart()
 	if Game.in_capsule() or Game.lv["tool"] == 3:
-		# Im Riss klingt der Hammer mit jedem Treffer höher
-		Sfx.play("jack", randf_range(0.9, 1.1) if not hot else 1.0 + 0.04 * drill.crack_hits, -4.0)
+		Sfx.play("jack", randf_range(0.9, 1.1), -4.0)
 	else:
 		# Erde und Lehm klingen weich, ab Sandstein kratzt die Schaufel am Stein
 		Sfx.play("dig" if float(L["hard"]) < 2.0 else "dig_hard", randf_range(0.88, 1.12))
-	if crit or burst:
-		Sfx.play("crit", 0.85 if burst else 1.0)
+	if crit:
+		Sfx.play("crit")
 	elif gold:
 		Sfx.play("gold", randf_range(0.9, 1.3), -6.0)
 	if crit:
 		hud.show_gain(tr("GLÜCKSTREFFER") + " +" + Game.fmt_len(r["m"]), Color.WHITE)
-	elif burst:
-		hud.show_gain(tr("RISS OFFEN") + " +" + Game.fmt_len(r["m"]), Color("#ffb45a"))
 	elif gold:
 		hud.show_gain("GOLD ×5 +" + Game.fmt_len(r["m"]), Color("#ffcf3f"))
 	else:
@@ -357,15 +347,37 @@ func _takt() -> float:
 
 
 # ---------- Auf der Sohle, ab Kapitel 2 ----------
-func _on_event_started(kind: String) -> void:
-	if kind == "kristall":
-		Sfx.play("crit", 1.3, -6.0)
-		Sfx.play("find", 1.5)
-		Game.toast.emit("Kristalle in der Wand! Umsehen und anklicken, bevor der Hohlraum zufällt.", "gold")
-	else:
-		Sfx.play("crit", 0.6)
-		player.shake = 0.06
-		Game.toast.emit("Ein Brocken klemmt. Im Takt zerlegst du ihn am schnellsten.", "warn")
+## Neue Schilder hängen da.
+func _on_signs_up() -> void:
+	Sfx.play("card")
+	if not Game.flag("siteHint"):
+		Game.flags["siteHint"] = true
+		Game.toast.emit("Drei Schilder, drei Stellen. Zeig auf eine, dann zieht die ganze Kolonne dorthin.", "big")
+
+
+func _choose_site(i: int) -> void:
+	if drill == null or i >= drill.signs.size():
+		return
+	cooldown = 0.25
+	drill.pick(i)
+	Sfx.play("stamp")
+	Sfx.play("jack", 0.8, -6.0)
+
+
+func _on_site_event(what: String) -> void:
+	match what:
+		"wasser":
+			Sfx.play("splash", 0.6)
+			Game.toast.emit("Wasser im Hohlraum! Die Kolonne schöpft 15 Sekunden lang.", "warn")
+		"fund":
+			Sfx.play("gold")
+			Sfx.play("find", 1.2)
+			for i in 3:
+				var a := randf() * TAU
+				_spawn_find(Vector3(cos(a), 0, sin(a)) * randf_range(0.3, 0.9), Game.crystal_find())
+			Game.toast.emit(tr("Der Hohlraum ist trocken und voller Kristalle: %s.") % Game.fmt_eur(Game.site["fund"]), "money")
+		"fertig":
+			Game.toast.emit(tr("Stelle abgebaut: %s tiefer, %s verdient.") % [Game.fmt_len(Game.depth - float(Game.site["d0"])), Game.fmt_eur(roundf(Game.total_eur - float(Game.site["e0"])))], "")
 
 
 func _on_blast_pressed() -> void:
@@ -388,7 +400,7 @@ func _on_blast_pressed() -> void:
 func _on_blasted() -> void:
 	var room := (Game.cap_kg() - Game.load_kg) / Game.KG_PER_M
 	var hits: float = BLAST_HITS * float(Game.ch["dig_power"]) * Game.power() / float(Game.current_layer()["hard"])
-	var way: float = minf(Game.cap_kg() / Game.KG_PER_M * BLAST, hits) * (1.5 if drill.in_crack else 1.0)
+	var way: float = minf(Game.cap_kg() / Game.KG_PER_M * BLAST, hits)
 	var was := Game.depth
 	var r := Game.dig(1.0e9, minf(room, way))
 	Game.load_kg += r["kg"]
@@ -411,48 +423,6 @@ func _on_blasted() -> void:
 		player.shake = 0.25
 		Game.batt = maxf(0.5, Game.batt - BLAST_COOLANT)
 		Game.toast.emit("Das war zu nah. Die Ohren pfeifen, und zehn Sekunden Kühlmittel sind verdampft.", "warn")
-
-
-## Kristalle abgeschlagen: ein seltener Klumpen, und das Wasser aus dem Hohlraum kühlt.
-func _take_crystal() -> void:
-	var at: Vector3 = drill.take_crystal()
-	var F := Game.crystal_find()
-	Game.bag.append(F["id"])
-	Game.found_total += 1
-	Game.best_rarity = maxi(Game.best_rarity, int(F["r"]))
-	Game.batt = maxf(Game.batt, minf(Game.lamp_max(), Game.batt + CRYSTAL_COOLANT))
-	sparks.global_position = at
-	sparks.color = Color("#c9a8ff")
-	sparks.amount = 30
-	sparks.restart()
-	Sfx.play("crit", 1.2)
-	Sfx.play("splash", 1.2, -4.0)
-	hud.show_gain(tr("KRISTALL, Kühlmittel +%d s") % int(CRYSTAL_COOLANT), Color("#d9c2ff"))
-
-
-func _hit_rock(mult: float) -> void:
-	var at: Vector3 = drill.rock.position + Vector3(0, 0.45, 0)
-	player.do_swing()
-	player.shake = 0.02
-	_spawn_chunks(at, Game.current_layer(), 1)
-	sparks.global_position = at
-	sparks.color = Color("#d8d2ca")
-	sparks.amount = 10
-	sparks.restart()
-	Sfx.play("jack", 0.75 + 0.1 * mult, -4.0)
-	hud.show_gain("KNACK!" if mult >= 2.0 else "Klonk.", Color("#ffb45a") if mult >= 2.0 else Color("#fff3d6"))
-	drill.hit_rock(mult)
-
-
-## Im Brocken steckt gutes Gestein: Prämie auf den Korb, die nichts wiegt.
-func _on_rock_broken() -> void:
-	var bonus := roundf(Game.cap_kg() * float(Game.current_layer()["price"]) * ROCK_BONUS)
-	Game.load_val += bonus
-	player.shake = 0.07
-	Sfx.play("crit", 0.8)
-	Sfx.play("gold")
-	_spawn_chunks(_aim_point(), Game.current_layer(), 8)
-	hud.show_gain(tr("Brocken geknackt! +%s im Korb") % Game.fmt_eur(bonus), Color("#ffcf3f"))
 
 
 # ---------- Erdbrocken ----------
@@ -578,7 +548,7 @@ func _spawn_find(at: Vector3, F: Dictionary) -> void:
 		if F.has("special"):
 			Game.toast.emit("Da glitzert ein goldener Ring!", "gold")
 		else:
-			Game.toast.emit(tr("Da glitzert was: %s!") % tr(Game.RARITY[r]["name"]), "big")
+			Game.hint(tr("Da glitzert was: %s!") % tr(Game.RARITY[r]["name"]), "big")
 	add_child(g)
 	g.position = Vector3(at.x, Game.world_y(Game.depth) - 0.015, at.z)
 	finds.append({"node": g, "F": F})
@@ -646,7 +616,7 @@ func _collect(i: int) -> void:
 		Game.bag.append(F["id"])
 		Game.found_total += 1
 		Game.best_rarity = maxi(Game.best_rarity, r)
-		Game.toast.emit(Game.text("found") % [tr(Game.RARITY[r]["glow"]), tr(Game.RARITY[r]["name"])], "big" if r >= 2 else "")
+		Game.hint(Game.text("found") % [tr(Game.RARITY[r]["glow"]), tr(Game.RARITY[r]["name"])], "big" if r >= 2 else "")
 	# Der Klumpen fliegt in die Hand
 	var node: Node3D = f["node"]
 	for c in node.get_children():
@@ -676,7 +646,7 @@ func _sonar_reached() -> void:
 	Game.sonar = {}
 	var at := _scatter(_aim_point()) if player.state == "bottom" else Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))
 	_spawn_find(at, F)
-	Game.toast.emit(tr("Echolot-Ziel erreicht: %s! Der Klumpen liegt in der Sohle.") % tr(k["name"]), "big")
+	Game.hint(tr("Echolot-Ziel erreicht: %s! Der Klumpen liegt in der Sohle.") % tr(k["name"]), "big")
 
 
 # ---------- Helfer ----------
@@ -750,14 +720,17 @@ func _update_crew(delta: float) -> void:
 	belt_t = fmod(belt_t + delta * (0.8 + Game.haul_rate() * 0.05 if Game.load_kg > 0.0 else 0.0), BUCKET_GAP)
 	for b in belts:
 		b.position.y = belt_t
+	var wet := Game.site_x("wet") > 0.0 and not Game.site.is_empty()
 	var duck := 0.6 if drill and drill.burning() else 1.0
 	for w in crew.get_children():
 		if not w.has_meta("arm"):
 			continue
 		if w.has_meta("drop"):
 			_rope_in(w, delta)
+		elif w.has_meta("home"):
+			_go_to_site(w, delta)
 		# Eingespielte Leute schwingen auch schneller
-		var ph: float = float(w.get_meta("phase")) + delta * float(w.get_meta("pace")) * (1.0 + 0.3 * float(crew.get_meta(w.get_meta("id") + "_x", 0)))
+		var ph: float = float(w.get_meta("phase")) + delta * float(w.get_meta("pace")) * (0.0 if wet else 1.0) * (1.0 + 0.3 * float(crew.get_meta(w.get_meta("id") + "_x", 0)))
 		w.set_meta("phase", ph)
 		var arm: Node3D = w.get_meta("arm")
 		if w.has_meta("spin"):
@@ -802,6 +775,9 @@ func _fill_crew(id: String, make: Callable, at_once: bool) -> void:
 			w.position.y = rows[up / 9]
 			# Kumpel mit dem Gesicht zur Wand, Bagger der Länge nach
 			w.rotation.y = atan2(w.position.x, w.position.z) - (PI / 2.0 if id == "bagger" else 0.0)
+		if up < 0:
+			w.set_meta("home", w.position)
+			w.set_meta("turn", w.rotation.y)
 		w.set_meta("id", id)
 		w.set_meta("phase", randf() * 6.0)
 		crew.add_child(w)
@@ -813,6 +789,21 @@ func _fill_crew(id: String, make: Callable, at_once: bool) -> void:
 	for h in Game.HELPERS:
 		if h["id"] == id:
 			crew.set_meta(id + "_x", Game._doubled(h))
+
+
+## Wer auf der Sohle steht, rückt an die gewählte Stelle heran und dreht sich zu ihr.
+func _go_to_site(w: Node3D, delta: float) -> void:
+	var home: Vector3 = w.get_meta("home")
+	var goal := home
+	var turn: float = w.get_meta("turn")
+	var at: Vector3 = drill.spot_at() if drill else Vector3.INF
+	if at.is_finite():
+		goal = home + (at - home).limit_length(clampf(home.distance_to(at) - 0.55, 0.0, 0.5))
+		turn = atan2(at.x - goal.x, at.z - goal.z)
+	var way := Vector2(goal.x - w.position.x, goal.z - w.position.z).length()
+	var step := w.position.move_toward(Vector3(goal.x, w.position.y, goal.z), delta * 0.7)
+	w.position = Vector3(step.x, absf(sin(clock * 9.0)) * 0.05 if way > 0.02 else 0.0, step.z)
+	w.rotation.y = lerp_angle(w.rotation.y, turn, 1.0 - exp(-delta * 5.0))
 
 
 ## Am Seil die Wand runter, das letzte Stück zum eigenen Platz.
@@ -1119,12 +1110,13 @@ func _update_bonus(delta: float) -> void:
 	if step > last_bonus_step:
 		last_bonus_step = step
 		if step % 5 == 0:
-			Game.toast.emit(Game.text("bonus") % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
+			Game.hint(Game.text("bonus") % Game.fmt_x(Game.depth_bonus(under_t)), "gold")
 
 
 ## Goldader: etwa alle ein bis zwei Minuten leuchtet die Sohle 10 Sekunden lang golden.
 func _update_gold(delta: float) -> void:
-	if player.state == "bottom" and not _gold_on() and not bench_ui.visible:
+	# In Kapitel 2 gibt es keine Goldader, dort wählt man die Erzader
+	if player.state == "bottom" and not Game.in_capsule() and not _gold_on() and not bench_ui.visible:
 		gold_timer -= delta
 		if gold_timer <= 0.0:
 			gold_timer = 50.0 + randf() * 60.0
@@ -1154,7 +1146,6 @@ func _on_descend() -> void:
 		capsule.push_button()
 		if not Game.flag("crackHint"):
 			Game.flags["crackHint"] = true
-			Game.toast.emit("Unten geht die Klappe auf, dann bist du dran. Ziel auf die glühenden Risse, da zählt jeder Schlag doppelt.", "big")
 			Game.toast.emit("Mit R legst du eine Sprengladung, eine pro Fahrt. Danach zügig einsteigen.", "")
 	if m.is_empty():
 		return
@@ -1292,11 +1283,9 @@ func _prompt(zone: String) -> Array:
 				return [Game.text("p_risky"), true]
 			if zone == "knapp":
 				return [Game.text("p_low"), true]
-			if Game.in_capsule():
-				if drill.aims_at_crystal():
-					return ["Klick  Kristalle abschlagen", true]
-				if drill.aims_at_rock():
-					return ["Klick  Brocken zerlegen", false]
+			if Game.in_capsule() and not drill.signs.is_empty():
+				var s: int = drill.aimed_sign()
+				return ["Klick auf ein Schild oder 1, 2, 3: Wo graben wir?", true] if s < 0 else [tr("Klick  hier graben: %s") % tr(Game.offers[s]["name"]), true]
 			if _aimed_find() >= 0:
 				return ["Klick  Klumpen aufheben", false]
 			if _gold_on():
@@ -1344,9 +1333,9 @@ func _build_base() -> void:
 		add_child(capsule)
 		drill = DrillScript.new()
 		drill.player = player
-		drill.event_started.connect(_on_event_started)
+		drill.signs_up.connect(_on_signs_up)
+		Game.site_event.connect(_on_site_event)
 		drill.blasted.connect(_on_blasted)
-		drill.rock_broken.connect(_on_rock_broken)
 		add_child(drill)
 
 

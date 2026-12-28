@@ -540,13 +540,13 @@ func dig(power: float, max_m: float = INF) -> Dictionary:
 	var val := 0.0
 	while rest > 1e-9 and m < max_m - 1e-9:
 		var L: Dictionary = LAYERS[layer_idx(depth)]
-		var hard := float(L["hard"]) * (10.0 if is_blunt() else 1.0)
+		var hard := float(L["hard"]) * (10.0 if is_blunt() else 1.0) / site_x("speed")
 		var step := minf(rest / hard, minf(float(L["to"]) - depth, max_m - m))
 		if step <= 0.0:
 			break
 		depth += step
 		m += step
-		val += step * KG_PER_M * float(L["price"])
+		val += step * KG_PER_M * float(L["price"]) * site_x("price")
 		rest -= step * hard
 	return {"m": m, "kg": m * KG_PER_M, "val": val}
 
@@ -575,6 +575,83 @@ func buy(k: String) -> bool:
 
 func mod_is(id: String) -> bool:
 	return not mod.is_empty() and mod["id"] == id
+
+## Hinweise, die in Kapitel 2 nur stören würden: Dort soll man planen, nicht Zettel lesen.
+func hint(t: String, kind: String = "") -> void:
+	if not in_capsule():
+		toast.emit(t, kind)
+
+# ---------- Stellen, ab Kapitel 2 ----------
+signal site_event(what: String)   # "wasser", "fund" oder "fertig"
+const PRIZE_STEP := 5000.0
+var site: Dictionary = {}         # hier gräbt die Kolonne gerade
+var offers: Array = []            # die drei Schilder
+var prizes := 0                   # so viele Tiefenprämien liegen schon hinter einem
+
+func site_x(what: String) -> float:
+	return float(site.get(what, 1.0))
+
+func roll_sites() -> void:
+	offers = []
+	for s in ch.get("sites", []):
+		var o := {"id": s["id"], "name": s["name"], "speed": s["speed"].pick_random(), "price": s["price"].pick_random()}
+		if s.has("risk"):
+			o["risk"] = s["risk"].pick_random()
+			# Der Fund ist so viel wert wie gut eine Minute Arbeit
+			var worth := maxf(crew_eur() * 70.0, cap_kg() * float(current_layer()["price"]) * 0.5)
+			var round_to := pow(10.0, floorf(log(worth) / log(10.0)) - 1.0)
+			o["fund"] = roundf(worth / round_to) * round_to
+		offers.append(o)
+	offers.shuffle()
+
+func choose_site(i: int) -> void:
+	site = offers[i]
+	site.merge({"left": float(ch["site_time"]), "d0": depth, "e0": total_eur, "half": false, "wet": 0.0})
+	offers = []
+	save_game()
+
+## Die Zeit läuft auch weiter, während man oben ist. Zur Halbzeit zeigt der Hohlraum, was drin ist.
+func update_site(delta: float) -> void:
+	if site.is_empty():
+		return
+	site["left"] = float(site["left"]) - delta
+	site["wet"] = maxf(0.0, float(site["wet"]) - delta)
+	if site.has("risk") and not site["half"] and float(site["left"]) < float(ch["site_time"]) / 2.0:
+		site["half"] = true
+		if randf() < float(site["risk"]):
+			site["wet"] = 15.0
+			site_event.emit("wasser")
+		else:
+			eur += float(site["fund"])
+			total_eur += float(site["fund"])
+			site_event.emit("fund")
+	if float(site["left"]) <= 0.0:
+		site_event.emit("fertig")
+		site = {}
+		save_game()
+
+func prize_eur() -> float:
+	return roundf(PRIZE_STEP * KG_PER_M * float(current_layer()["price"]) * float(ch.get("site_prize", 0.0)))
+
+## Alle 5 km gibt es Geld. So lohnt sich Tiefe auch dann, wenn kein Auftrag mehr offen ist.
+func check_prize() -> void:
+	var now := int(depth / PRIZE_STEP)
+	if now > prizes:
+		prizes = now
+		eur += prize_eur()
+		total_eur += prize_eur()
+		toast.emit(tr("Tiefenprämie: %s für den nächsten Fünfer.") % fmt_eur(prize_eur()), "money")
+		Sfx.play("coins")
+
+## Was in der Tiefe als Nächstes kommt: [Meter bis dahin, Name].
+func next_below() -> Array:
+	var m := next_milestone()
+	var best: Array = [] if m.is_empty() else [float(m["d"]) - depth, tr(m["name"])]
+	if in_capsule():
+		var way := (prizes + 1) * PRIZE_STEP - depth
+		if best.is_empty() or way < best[0]:
+			best = [way, tr("Tiefenprämie %s") % fmt_eur(prize_eur())]
+	return best
 
 func roll_mod() -> Dictionary:
 	if MODS.is_empty():
@@ -642,7 +719,7 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 		toast.emit(text("knapp"), "gold")
 	if total > best_trip:
 		if trips > 1:
-			toast.emit(text("record") % fmt_eur(total), "money")
+			hint(text("record") % fmt_eur(total), "money")
 		best_trip = total
 	load_kg = 0.0
 	load_val = 0.0
@@ -652,7 +729,13 @@ func helper_rate() -> float:
 	var sum := 0.0
 	for h in HELPERS:
 		sum += float(h["rate"]) * int(n[h["id"]]) * pow(2.0, _doubled(h))
-	return sum * (1.5 if ex.has("coffee") else 1.0) * (2.0 if ex.has("shift") else 1.0) * (3.0 if mod_is("mole") or mod_is("crew") else 1.0)
+	if float(site.get("wet", 0.0)) > 0.0:
+		return 0.0   # alle schöpfen Wasser
+	return sum * tool_crew() * (1.5 if ex.has("coffee") else 1.0) * (2.0 if ex.has("shift") else 1.0) * (3.0 if mod_is("mole") or mod_is("crew") else 1.0)
+
+## So viel stärker macht das Werkzeug die ganze Kolonne.
+func tool_crew() -> float:
+	return float(TRACKS[ch["roles"]["power"]]["tiers"][role_lv("power")].get("crew", 1.0))
 
 ## Wie oft hat sich die Leistung dieser Helfer schon verdoppelt?
 func _doubled(h: Dictionary) -> int:
@@ -667,11 +750,11 @@ func next_double(h: Dictionary) -> int:
 
 ## So schnell sinkt die Sohle durch die Helfer, in m/s.
 func crew_speed() -> float:
-	return helper_rate() / (float(current_layer()["hard"]) * (10.0 if is_blunt() else 1.0))
+	return helper_rate() * site_x("speed") / (float(current_layer()["hard"]) * (10.0 if is_blunt() else 1.0))
 
 ## Was die Helfer dabei verdienen, in € pro Sekunde.
 func crew_eur() -> float:
-	return crew_speed() * KG_PER_M * float(current_layer()["price"])
+	return crew_speed() * KG_PER_M * float(current_layer()["price"]) * site_x("price")
 
 ## kg pro Sekunde, die das Becherwerk aus dem Korb holt.
 func haul_rate() -> float:
@@ -828,7 +911,7 @@ func new_sonar() -> void:
 	var reach := cap_kg() / KG_PER_M
 	var d := depth + minf(reach * 0.85, 1.2 + randf() * maxf(1.0, reach * 0.7))
 	sonar = {"d": d, "k": k["id"]}
-	toast.emit(tr("Echolot: %s %s unter der Sohle!") % [tr(k["name"]), fmt_len(d - depth)], "big")
+	hint(tr("Echolot: %s %s unter der Sohle!") % [tr(k["name"]), fmt_len(d - depth)], "big")
 	Sfx.play("sonar")
 
 func sonar_kind() -> Dictionary:
@@ -888,7 +971,7 @@ func save_game() -> void:
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
 		"n": n, "ex": ex, "q_done": q_done, "best_mult": best_mult, "best_load": best_load,
-		"flags": flags, "enc": enc, "ms": ms, "t": Time.get_unix_time_from_system(),
+		"flags": flags, "enc": enc, "site": site, "ms": ms, "t": Time.get_unix_time_from_system(),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -949,7 +1032,11 @@ func load_game() -> bool:
 	for k in lv.keys():
 		lv[k] = int(saved_lv.get(k, 0))
 	batt = lamp_max()
+	prizes = int(depth / PRIZE_STEP)
+	offers = []
+	site = {}   # nachts zählt die Stelle nicht mit
 	_night_shift(float(data.get("t", 0.0)))
+	site = data.get("site", {})
 	return true
 
 const NIGHT_MAX := 3600.0      # länger als eine Stunde arbeitet nachts niemand
@@ -987,7 +1074,7 @@ func reset_game() -> void:
 	trips = 0; sold_kg = 0.0; streak = 0; best_trip = 0.0; mod = {}
 	bag = []; book = {}; found_total = 0; best_rarity = -1; sonar = {}
 	_reset_counters(); ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
-	flags = {}; enc = {}; ms = 0
+	flags = {}; enc = {}; ms = 0; site = {}; offers = []; prizes = 0
 	batt = lamp_max()
 	save_game()
 
@@ -1042,6 +1129,8 @@ func _setup_input() -> void:
 	_add_key("blast", KEY_R)
 	_add_key("dig_key", KEY_SPACE)
 	_add_key("mute", KEY_M)
+	for i in 3:
+		_add_key("site%d" % (i + 1), (KEY_1 + i) as Key)
 	_add_mouse("dig", MOUSE_BUTTON_LEFT)
 
 func _add_key(action: String, key: Key) -> void:

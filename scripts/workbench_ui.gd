@@ -124,7 +124,7 @@ func _rebuild() -> void:
 			var cur: Dictionary = T["tiers"][Game.lv[k]]
 			_card("%s%d" % [k, Game.lv[k]], cur["name"], "Hast du. Besser wird es nicht.", "", -1.0, Callable())
 		else:
-			_card("%s%d" % [k, Game.lv[k] + 1], n["name"], n["ad"], tr(T["unit"]) % Game.fmt_num(float(n["v"]), 0 if fmod(float(n["v"]), 1.0) == 0.0 else 1), float(n["cost"]), _buy.bind(k))
+			_card("%s%d" % [k, Game.lv[k] + 1], n["name"], n["ad"], tr(T["unit"]) % Game.fmt_num(float(n["v"]), 0 if fmod(float(n["v"]), 1.0) == 0.0 else 1) + ((", " + tr("Kolonne ×%s") % Game.fmt_num(float(n["crew"]), 2)) if n.has("crew") else ""), float(n["cost"]), _buy.bind(k))
 	# Helfer: mehrfach kaufbar, jeder weitere wird teurer
 	for h in Game.HELPERS:
 		if not Game.unlocked(h):

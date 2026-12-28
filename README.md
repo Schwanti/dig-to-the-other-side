@@ -24,6 +24,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | R | Sprengladung legen (ab Kapitel 2, eine pro Fahrt) |
 | E | Werkbank öffnen, mit Figuren reden, im Gespräch weiter |
 | 1 / 2 | Antwort im Gespräch wählen |
+| 1 / 2 / 3 | Stelle für die Kolonne wählen (ab Kapitel 2, auch per Klick aufs Schild) |
 | M | Ton an oder aus |
 | Esc | Pausenmenü (dort auch Lautstärke, Sprache und „Neu anfangen“) |
 
@@ -37,7 +38,7 @@ Beim ersten Öffnen legt Godot den Ordner `.godot/` an. Der wird nicht eingechec
 | `scripts/main.gd` | Führt die Spielschleife aus: graben, Klumpen, Helfer, Lampe, Verkaufen. |
 | `scripts/garden.gd` | Die Basis von Kapitel 1: Garten, Haus, Tafeln, Figuren, Zwerge, Seilwinde. |
 | `scripts/station.gd` | Die Basis von Kapitel 2: das Bohrlager. |
-| `scripts/drill.gd` | Was in Kapitel 2 auf der Sohle passiert: Risse, Kristall-Hohlraum, Gesteinsbrocken, Sprengladung. |
+| `scripts/drill.gd` | Was in Kapitel 2 auf der Sohle passiert: Schilder, gewählte Stelle, Sprengladung. |
 | `scripts/capsule.gd` | Die Förderkapsel mit Pult und Bodenklappe. |
 | `scripts/shaft.gd` | Das Loch: Schichtwände, Sohle, Leiter und die Schilder an der Fahrtstrecke. |
 | `scripts/player.gd` | Spielfigur in der Ich-Perspektive mit Klettern und Kapselfahrt. |
@@ -135,7 +136,9 @@ Damit ist Kapitel 1 vollständig.
 
 **Paket 13b (fertig, Testfassung):** Der Weg bis 35 km. Gneis ab 10 km, Gabbro ab 20 km, darunter der Erdmantel. Dazu zwei weitere Hämmer und Körbe, je eine Stufe Kühlung und Antrieb, Brunnenbohrer, Drei-Schicht-Betrieb, eine zweite Albumseite mit sechs Funden, 13 Aufträge und bei 35 km eine Gesamtrechnung.
 
-Als Nächstes ein Spieltest bis 35 km, am besten mit Uhr. Wie es weitergeht, steht in `docs/arbeitspakete-kapitel-2.md`.
+**Paket 13c (fertig, Testfassung):** Du zeigst, sie graben. Alle 75 Sekunden hängen unten drei Schilder: Erzader (viel Geld, langsam), Weiche Stelle (schnell, wenig Geld) oder Hohlraum (großer Fund oder Wasser). Die ganze Kolonne zieht an die gewählte Stelle. Neue Hämmer machen auch die Kolonne stärker, und alle 5 km gibt es eine Tiefenprämie. Dafür sind in Kapitel 2 Risse, Kristalle in der Wand, Brocken, Goldader, Fahrt-Karten und die meisten Meldungen raus.
+
+Als Nächstes ein Spieltest: Eine Minute die Maus loslassen, bleibt es trotzdem spannend? Wie es weitergeht, steht in `docs/arbeitspakete-kapitel-2.md`.
 
 ## Fremde Inhalte
 

@@ -210,14 +210,16 @@ func refresh(zone: String, prompt: String, urgent: bool, extra: Dictionary = {})
 	journey_l.text = tr("%s %% bis zum Südpazifik") % Game.fmt_num(pct, 6 if pct < 0.001 else 4)
 	_optional(boost_l, extra.get("boosts", ""))
 	_optional(sonar_l, extra.get("sonar", ""))
-	var nm := Game.next_milestone()
-	_optional(next_l, "" if nm.is_empty() else tr("Noch %s bis: %s") % [Game.fmt_len(float(nm["d"]) - Game.depth), tr(nm["name"])])
+	var below := Game.next_below()
+	_optional(next_l, "" if below.is_empty() else tr("Noch %s bis: %s") % [Game.fmt_len(below[0]), below[1]])
 	var rate: float = extra.get("helpers", 0.0)
 	var sort: float = Game.sort_rate() * 60.0
 	var goal := Game.goal() if Game.in_capsule() else []
 	_optional(goal_l, "" if goal.is_empty() else (tr("Geld reicht für: %s") % tr(goal[0]) if goal[2] else tr("Noch %s bis: %s") % [Game.fmt_eur(goal[1] - Game.eur), tr(goal[0])]))
 	if Game.in_capsule() and rate > 0.0:
 		_optional(helper_l, tr("Kolonne: %s pro Sekunde, %s pro Minute") % [Game.fmt_len(Game.crew_speed()), Game.fmt_eur(roundf(Game.crew_eur() * 60.0 + sort))])
+	elif Game.in_capsule() and not Game.site.is_empty() and Game.site_x("wet") > 0.0:
+		_optional(helper_l, tr("Kolonne schöpft Wasser, noch %d s") % ceili(Game.site_x("wet")))
 	elif sort > 0.0:
 		_optional(helper_l, tr("Helfer im Garten: %s pro Minute") % Game.fmt_eur(roundf(sort)))
 	else:

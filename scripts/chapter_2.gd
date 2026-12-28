@@ -19,13 +19,14 @@ const DATA := {
 		{"name": "Erdmantel", "to": 1.0e9, "hard": 45.0, "price": 60.0, "base": Color("#a83c1e"), "spot": Color("#f0a050")},
 	],
 
+	# "crew" = so viel stärker macht das Werkzeug die ganze Kolonne
 	"tracks": {
-		"drill": {"label": "Werkzeug", "unit": "Klickkraft ×%s", "tiers": [
+		"drill": {"label": "Werkzeug", "unit": "Du ×%s", "tiers": [
 			{"name": "Bohrhammer, gebraucht", "v": 2.0},
-			{"name": "Bohrhammer, neu", "ad": "Riecht noch nach Laden.", "cost": 8000, "v": 5.0},
-			{"name": "Diamanthammer", "ad": "Zum Verloben leider zu schwer.", "cost": 28000, "v": 12.0},
-			{"name": "Kernbohrer", "ad": "Der Kern ist gratis dabei.", "cost": 120000, "v": 30.0},
-			{"name": "Plasmabohrer", "ad": "Bitte nicht zum Grillen benutzen.", "cost": 380000, "v": 75.0}]},
+			{"name": "Bohrhammer, neu", "ad": "Riecht noch nach Laden.", "cost": 8000, "v": 5.0, "crew": 1.1},
+			{"name": "Diamanthammer", "ad": "Zum Verloben leider zu schwer.", "cost": 28000, "v": 12.0, "crew": 1.2},
+			{"name": "Kernbohrer", "ad": "Der Kern ist gratis dabei.", "cost": 120000, "v": 30.0, "crew": 1.35},
+			{"name": "Plasmabohrer", "ad": "Bitte nicht zum Grillen benutzen.", "cost": 380000, "v": 75.0, "crew": 1.5}]},
 		"basket": {"label": "Korb", "unit": "%s kg pro Fahrt", "tiers": [
 			{"name": "Hängekorb", "v": 500.0},
 			{"name": "Doppelkorb", "ad": "Wie der alte, nur zweimal.", "cost": 12000, "v": 1500.0},
@@ -44,14 +45,17 @@ const DATA := {
 			{"name": "Raketenwinde", "ad": "Der Gurt wird nachgeliefert.", "cost": 110000, "v": 200.0}]},
 	},
 
-	# Fahrt-Karten, was "druse" bewirkt, steht in drill.gd
-	"mods": [
-		{"id": "soft", "name": "Weiches Gestein", "desc": "Graben ×1,5"},
-		{"id": "druse", "name": "Drusenfeld", "desc": "Doppelt so viele Kristalle, keine Brocken"},
-		{"id": "lamp", "name": "Frisches Kühlmittel", "desc": "Kühlung +30 %"},
-		{"id": "combo", "name": "Rhythmus im Blut", "desc": "Der Takt baut sich doppelt so schnell auf"},
-		{"id": "crew", "name": "Volle Mannschaft", "desc": "Alle Helfer ×3"},
-		{"id": "gold", "name": "Goldene Stunde", "desc": "Eine Goldader nach 10 Sekunden"},
+	"mods": [],              # keine Fahrt-Karten, hier wählt man die Stelle selbst
+	# Die Werte sind so eng gewählt, dass keine Stelle eine andere in allem schlägt:
+	# Erz bringt immer mehr Geld als Weiches, Weiches immer mehr Tiefe, der Hohlraum ist Glückssache.
+	# Drei Stellen zur Wahl. speed und price gelten für Kolonne und Spieler, gewürfelt wird
+	# aus der Liste. "risk" = Chance auf Wasser zur Halbzeit, sonst gibt es den Fund.
+	"site_time": 75.0,       # s, so lange bleibt man an einer Stelle
+	"site_prize": 0.25,      # Tiefenprämie: Anteil am Wert der letzten 5 km
+	"sites": [
+		{"id": "erz", "name": "Erzader", "speed": [0.4], "price": [3.0, 3.4, 3.8]},
+		{"id": "weich", "name": "Weiche Stelle", "speed": [2.4, 3.0, 3.6], "price": [0.25]},
+		{"id": "hohl", "name": "Hohlraum", "speed": [1.0], "price": [0.8], "risk": [0.2, 0.4, 0.6]},
 	],
 	# Die Kolonne: gräbt immer weiter, auch wenn man oben ist. "double" = ab so vielen verdoppelt
 	# sich die Leistung aller dieser Helfer, "haul" = kg pro Sekunde aus dem Korb nach oben,

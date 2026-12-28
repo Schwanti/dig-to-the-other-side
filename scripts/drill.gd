@@ -1,44 +1,25 @@
 extends Node3D
-## Was unten im Loch passiert (ab Kapitel 2): Risse, Kristalle, Brocken und die Sprengladung.
-## main.gd fragt, worauf man zielt, und meldet Treffer. Was davon in Korb und Tasche landet,
-## entscheidet main.gd.
+## Was unten im Loch passiert (ab Kapitel 2): die drei Schilder zur Wahl, die Stelle, an der
+## die Kolonne gräbt, und die Sprengladung. Die Regeln dazu stehen in game_state.gd.
 
-signal rock_broken
-signal event_started(kind: String)
 signal blasted
+signal signs_up
 
 const Craft := preload("res://scripts/craft.gd")
-
-# ---------- Riss ----------
-const CRACK_HITS := 12       # so viele Treffer, bis er aufspringt
-const CRACK_WIDTH := 0.42    # so genau muss man zielen, in m
-const CRACK_PAUSE := 0.6     # Sekunden bis zum nächsten Riss
-const CRACK_REACH := 1.1     # so weit von der Mitte liegen Risse höchstens
-
-# ---------- Ereignisse ----------
-const FIRST_EVENT := 7.0     # Sekunden auf der Sohle bis zum ersten Ereignis überhaupt
-const CRYSTAL_TIME := 7.0
-const CRYSTAL_STEP := 0.03   # solange der Hohlraum offen ist, gibt der Boden kaum nach: m pro Schlag
-const ROCK_HP := 34.0
-
-# ---------- Sprengladung ----------
-const FUSE := 4.0
+const Paper := preload("res://scripts/paper.gd")
+const SIGN_PAUSE := 1.2      # Sekunden auf der Sohle, bis die Schilder kommen
+const SIGN_NEAR := 0.85      # so weit weg vom Auge hängen sie
+const FUSE := 4.0            # Zündschnur der Sprengladung
 
 var player                   # setzt main.gd
-var crack: Node3D
-var crack_hits := 0
-var crack_wait := 0.0
-var next_event := FIRST_EVENT
-var last_kind := ""
-var crystal: Node3D
-var crystal_left := 0.0
-var crystal_at := 0.0        # Tiefe des Hohlraums in m
-var rock: Node3D
-var rock_hp := 0.0
+var signs: Array = []        # die Schilder, in der Reihenfolge von Game.offers
+var sign_wait := SIGN_PAUSE
+var spot: Node3D             # die gewählte Stelle in der Sohle
+var spot_id := ""
+var water: MeshInstance3D
 var charges := 1             # Ladungen, die man auf dieser Fahrt noch hat
 var charge: Node3D
 var fuse := 0.0
-var in_crack := false        # steckt die Ladung in einem Riss?
 
 
 ## Jedes Bild. at_work = man steht auf der Sohle und es wird gespielt.
@@ -52,117 +33,187 @@ func update(delta: float, at_work: bool) -> void:
 			Sfx.play("knock", 1.7 - fuse * 0.15, -4.0)
 		if fuse <= 0.0:
 			blast()
-	if rock:
-		rock.position.y = Game.world_y(Game.depth)
-	if crack:
-		crack.position.y = Game.world_y(Game.depth) + 0.015
+	if spot:
+		spot.position.y = Game.world_y(Game.depth)
+	if water:
+		water.position.y = Game.world_y(Game.depth) + 0.05
+		water.visible = Game.site_x("wet") > 0.0 and not Game.site.is_empty()
+	# Nach dem Laden liegt die Stelle noch nicht in der Sohle
+	if not Game.site.is_empty() and spot == null:
+		_lay_spot(Game.site["id"], float(Game.site.get("angle", 2.0)))
+	elif Game.site.is_empty() and spot:
+		spot.queue_free()
+		spot = null
+	for s in signs:
+		s.position = _beside(s.get_meta("at"))
 	if not at_work:
 		if player.state != "bottom":
-			_drop_event()
+			_drop_signs()
+			sign_wait = SIGN_PAUSE
 		return
-	if crack == null:
-		crack_wait -= delta
-		if crack_wait <= 0.0:
-			_open_crack()
-	if rock:
-		_push_away()
-	if crystal:
-		# Die Sohle sinkt, der Hohlraum bleibt höchstens auf Augenhöhe zurück
-		crystal_at = maxf(crystal_at, player.depth_m - 1.7)
-		crystal.position.y = Game.world_y(crystal_at)
-		crystal_left -= delta
-		(crystal.get_meta("light") as OmniLight3D).light_energy = 1.6 * clampf(crystal_left, 0.2, 1.0)
-		if crystal_left <= 0.0:
-			_close_crystal()
-	elif rock == null and charge == null and Game.load_kg < Game.cap_kg() - 0.001:
-		next_event -= delta
-		if next_event <= 0.0:
-			start_event(_pick())
+	if Game.site.is_empty() and signs.is_empty() and charge == null:
+		sign_wait -= delta
+		if sign_wait <= 0.0:
+			_hang_signs()
 
 
-## Nach der Fahrt: neue Ladung, neue Sohle. next_event läuft über Fahrten hinweg weiter.
+## Nach der Fahrt gibt es eine neue Ladung.
 func end_trip() -> void:
 	charges = 1
-	_drop_event()
-	for node in [crack, charge]:
-		if node:
-			node.queue_free()
-	crack = null
-	charge = null
-	crack_wait = 0.0
+	_drop_signs()
+	if charge:
+		charge.queue_free()
+		charge = null
 
 
-func _drop_event() -> void:
-	for node in [rock, crystal]:
-		if node:
-			node.queue_free()
-	rock = null
-	crystal = null
+# ---------- Schilder ----------
+func _drop_signs() -> void:
+	for s in signs:
+		s.queue_free()
+	signs.clear()
 
 
-# ---------- Riss ----------
-## Ein glühender Riss in der Sohle, nie dort, wo der letzte war.
-func _open_crack() -> void:
-	var old: Vector3 = get_meta("last_crack", Vector3(9, 0, 9))
-	var at := Vector3.ZERO
-	for i in 30:
-		var a := randf() * TAU
-		var r := sqrt(randf()) * CRACK_REACH
-		at = Vector3(cos(a) * r, 0, sin(a) * r)
-		if Vector2(at.x - old.x, at.z - old.z).length() > 0.8 and not (rock and _flat(rock.position, at) < 0.85):
-			break
-	set_meta("last_crack", at)
-	crack_hits = 0
-	crack = Node3D.new()
-	crack.position = Vector3(at.x, Game.world_y(Game.depth) + 0.015, at.z)
-	crack.rotation.y = randf() * TAU
-	# Zickzack: unten ein breiter dunkler Spalt, darauf die Glut
-	var p := Vector2(-0.4, 0.0)
-	for i in 6:
-		var q := Vector2(-0.4 + (i + 1) * 0.8 / 6.0, (0.09 if i % 2 == 0 else -0.09) * randf_range(0.6, 1.3))
-		var mid := (p + q) / 2.0
-		var turn := Vector3(0, -(q - p).angle(), 0)
-		var length := (q - p).length() + 0.02
-		var fat := 1.0 - absf(i - 2.5) * 0.22
-		Craft.box(crack, Vector3(length, 0.012, 0.11 * fat), Color("#17100c"), Vector3(mid.x, 0, mid.y), turn)
-		var ember := Craft.box(crack, Vector3(length, 0.014, 0.045 * fat), Color("#ff9a3c"), Vector3(mid.x, 0.004, mid.y), turn)
+## Drei Pappschilder kommen am Seil herunter, nebeneinander im Blick. Wer nach unten schaut,
+## bekommt sie tiefer, knapp über dem Fadenkreuz: Dort stören sie das Graben nicht.
+func _hang_signs() -> void:
+	if Game.offers.is_empty():
+		Game.roll_sites()
+	var here := Vector2(player.position.x, player.position.z)
+	var ahead := Vector2(-sin(player.yaw), -cos(player.yaw))
+	if here.dot(ahead) > Game.R - 0.7:
+		ahead = -ahead   # an der Wand ist kein Platz, dann hängen sie hinter einem
+	var tilt := clampf(player.pitch + 0.21, -1.1, 0.1)
+	for i in Game.offers.size():
+		var at := here + ahead.rotated((i - 1) * 0.31 / cos(tilt)) * SIGN_NEAR * cos(tilt)
+		at = at.limit_length(Game.R - 0.2)
+		var s := _make_sign(Game.offers[i], i, tilt)
+		s.set_meta("at", Vector3(at.x, Game.EYE + sin(tilt) * SIGN_NEAR, at.y))
+		s.position = _beside(s.get_meta("at"))
+		s.rotation.y = atan2(here.x - at.x, here.y - at.y)
+		player.add_child(s)
+		signs.append(s)
+		var board: Node3D = s.get_child(0)
+		board.position.y = 2.5
+		board.create_tween().tween_property(board, "position:y", 0.0, 0.5 + 0.12 * i).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	sign_wait = SIGN_PAUSE
+	signs_up.emit()
+
+
+## Die Schilder hängen am Spieler, damit sie mit ihm sinken: Bei schneller Kolonne wären sie
+## sonst ein Bild und damit einen halben Meter hinterher. Zur Seite bleiben sie, wo sie sind.
+func _beside(at: Vector3) -> Vector3:
+	return at - Vector3(player.position.x, 0, player.position.z)
+
+
+func _make_sign(o: Dictionary, i: int, tilt: float) -> Node3D:
+	var s := Node3D.new()
+	s.scale = Vector3.ONE * 0.42
+	var hang := Node3D.new()
+	s.add_child(hang)
+	var ropes := Node3D.new()
+	var b := Node3D.new()
+	b.rotation.x = tilt
+	hang.add_child(b)
+	var card := StandardMaterial3D.new()
+	card.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	card.vertex_color_use_as_albedo = true
+	card.vertex_color_is_srgb = true
+	card.albedo_color = Color(0.85, 0.85, 0.85)
+	var wood := Node3D.new()
+	Craft.box(wood, Vector3(0.6, 0.44, 0.02), Color("#c79a63"), Vector3.ZERO)
+	Craft.box(wood, Vector3(0.56, 0.13, 0.024), {"erz": Color("#f2c14e"), "weich": Color("#8fb86a"), "hohl": Color("#b79ae0")}[o["id"]], Vector3(0, 0.135, 0.002))
+	for x in [-0.25, 0.25]:
+		Craft.cyl(ropes, 0.006, 0.006, 4.0, Color("#c9b78f"), Vector3(x, 2.0 + 0.21 * cos(tilt), 0.21 * sin(tilt)), Vector3.ZERO, 4)
+	hang.add_child(Craft.bake(ropes))
+	Craft.bake(wood)
+	for mi in wood.find_children("*", "MeshInstance3D", true, false):
+		mi.material_override = card   # ohne Licht, sonst überstrahlt die Lampe die Schrift
+	b.add_child(wood)
+	Craft.text3d(b, "%d  %s" % [i + 1, tr(o["name"])], 0.58, 0.05, Paper.INK, Vector3(0, 0.135, 0.018), Paper.FAT)
+	for k in 2:
+		Craft.text3d(b, lines(o)[k], 0.56, 0.08, Paper.INK, Vector3(0, 0.005 - 0.115 * k, 0.014))
+	return s
+
+
+## Was auf dem Schild steht. Das Gute zuerst.
+func lines(o: Dictionary) -> Array:
+	var money: String = tr("Geld ×%s") % Game.fmt_num(o["price"], 2 if float(o["price"]) < 1.0 else 1)
+	var pace: String = tr("Tempo ×%s") % Game.fmt_num(o["speed"], 1)
+	match o["id"]:
+		"erz":
+			return [money, pace]
+		"weich":
+			return [pace, money]
+	return [tr("Fund: %s") % Game.fmt_eur(o["fund"]), tr("Wassergefahr %d %%") % roundi(float(o["risk"]) * 100.0)]
+
+
+## Auf welches Schild zielt man? -1 = auf keins.
+func aimed_sign() -> int:
+	if player.state != "bottom":
+		return -1
+	var cam: Camera3D = player.cam
+	var best := -1
+	var off := 0.14
+	for i in signs.size():
+		var to: Vector3 = signs[i].global_position - cam.global_position
+		var ahead := -cam.global_transform.basis.z
+		var t := to.dot(ahead)
+		if t > 0.0 and (ahead * t - to).length() < off:
+			off = (ahead * t - to).length()
+			best = i
+	return best
+
+
+func pick(i: int) -> void:
+	var at: Vector3 = signs[i].get_meta("at")
+	Game.choose_site(i)
+	Game.site["angle"] = atan2(at.z, at.x)
+	_drop_signs()
+
+
+# ---------- Die Stelle ----------
+## Wo die Kolonne hin soll, auf der Sohle gemessen. Ohne Stelle: Vector3.INF.
+func spot_at() -> Vector3:
+	return Vector3(spot.position.x, 0, spot.position.z) if spot else Vector3.INF
+
+
+func _lay_spot(id: String, angle: float) -> void:
+	spot_id = id
+	spot = Node3D.new()
+	spot.position = Vector3(cos(angle), 0, sin(angle)) * (Game.R - 0.75) + Vector3(0, Game.world_y(Game.depth), 0)
+	var g := Node3D.new()
+	var tone: Color = {"erz": Color("#5d4a2a"), "weich": Color("#a07a4c"), "hohl": Color("#120d18")}[id]
+	Craft.cyl(g, 0.6, 0.64, 0.02, tone, Vector3(0, 0.008, 0), Vector3.ZERO, 11)
+	for i in 14:
+		var a := i * 2.4
+		var r := 0.6 if id == "hohl" else 0.14 * sqrt(i + 0.5)
+		var at := Vector3(cos(a) * r, 0.02, sin(a) * r)
+		match id:
+			"erz":
+				Craft.ball(g, 0.045 + 0.012 * (i % 3), Color("#f2b92e") if i % 3 else Color("#ffe08a"), at, Vector3(1.3, 0.6, 1.0))
+			"weich":
+				Craft.ball(g, 0.12, tone.lightened(0.05 * (i % 4)), at, Vector3(1.2, 0.3, 1.0))
+			"hohl":
+				Craft.cyl(g, 0.0, 0.04, 0.12 + 0.03 * (i % 3), Color("#b78bff") if i % 2 else Color("#8fd8ff"), at + Vector3(0, 0.05, 0), Vector3(sin(a) * 0.5, 0, -cos(a) * 0.5), 6)
+	spot.add_child(Craft.bake(g))
+	if id != "weich":
+		var light := OmniLight3D.new()
+		light.light_color = Color("#ffcf5a") if id == "erz" else Color("#b99bff")
+		light.omni_range = 1.8
+		light.light_energy = 0.6
+		light.position.y = 0.4
+		spot.add_child(light)
+	add_child(spot)
+	spot.scale = Vector3(0.1, 1, 0.1)
+	spot.create_tween().tween_property(spot, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if id == "hohl" and water == null:
+		water = Craft.cyl(self, Game.R - 0.03, Game.R - 0.03, 0.02, Color.WHITE, Vector3.ZERO, Vector3.ZERO, 32)
 		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color("#ff9a3c")
-		ember.material_override = mat
-		p = q
-	var light := OmniLight3D.new()
-	light.light_color = Color("#ff8a3a")
-	light.omni_range = 1.3
-	light.light_energy = 0.7
-	light.position.y = 0.25
-	crack.add_child(light)
-	crack.set_meta("light", light)
-	add_child(crack)
-	crack.scale = Vector3(0.1, 1.0, 0.1)
-	crack.create_tween().tween_property(crack, "scale", Vector3(0.8, 1.0, 0.8), 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func on_crack(at: Vector3) -> bool:
-	return crack != null and _flat(crack.position, at) < CRACK_WIDTH
-
-
-## Ein Treffer in den Riss. Gibt true zurück, wenn er aufspringt.
-func hit_crack() -> bool:
-	crack_hits += 1
-	var f := float(crack_hits) / CRACK_HITS
-	crack.scale = Vector3(lerpf(0.8, 1.35, f), 1.0, lerpf(0.8, 1.9, f))
-	(crack.get_meta("light") as OmniLight3D).light_energy = 0.7 + 2.2 * f
-	if crack_hits < CRACK_HITS:
-		return false
-	crack.queue_free()
-	crack = null
-	crack_wait = CRACK_PAUSE
-	return true
-
-
-func _flat(a: Vector3, b: Vector3) -> float:
-	return Vector2(a.x - b.x, a.z - b.z).length()
+		mat.albedo_color = Color(0.25, 0.5, 0.62, 0.65)
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.roughness = 0.1
+		water.material_override = mat
+		water.visible = false
 
 
 # ---------- Sprengladung ----------
@@ -175,7 +226,6 @@ func burning() -> bool:
 func place_charge(at: Vector3) -> void:
 	charges -= 1
 	fuse = FUSE
-	in_crack = on_crack(at)
 	charge = Node3D.new()
 	charge.position = at
 	for i in 3:
@@ -195,138 +245,4 @@ func place_charge(at: Vector3) -> void:
 func blast() -> void:
 	charge.queue_free()
 	charge = null
-	if crack:
-		crack.queue_free()
-		crack = null
-		crack_wait = CRACK_PAUSE
-	if rock:
-		_break_rock()
 	blasted.emit()
-
-
-# ---------- Ereignisse ----------
-func _pick() -> String:
-	# Das allererste ist immer ein Kristall, danach wechseln sie sich meistens ab
-	if last_kind == "" or Game.mod_is("druse"):
-		return "kristall"
-	var other := "brocken" if last_kind == "kristall" else "kristall"
-	return other if randf() < 0.75 else last_kind
-
-
-func start_event(kind: String) -> void:
-	last_kind = kind
-	next_event = randf_range(9.0, 15.0) * (0.5 if Game.mod_is("druse") else 1.0)
-	if kind == "kristall":
-		_open_crystal()
-	else:
-		_place_rock()
-	event_started.emit(kind)
-
-
-## Ein Hohlraum bricht seitlich vom Blick auf, damit man sich umsehen muss.
-func _open_crystal() -> void:
-	crystal_left = CRYSTAL_TIME
-	crystal_at = player.depth_m - 1.3
-	crystal = Node3D.new()
-	var view := atan2(-cos(player.yaw), -sin(player.yaw))
-	var a: float = view + randf_range(0.8, 1.9) * (1.0 if randf() < 0.5 else -1.0)
-	crystal.position = Vector3(cos(a) * (Game.R - 0.02), Game.world_y(crystal_at), sin(a) * (Game.R - 0.02))
-	crystal.rotation.y = atan2(-cos(a), -sin(a))
-	var shell := Node3D.new()
-	Craft.ball(shell, 0.34, Color("#1d1726"), Vector3(0, 0, -0.06), Vector3(1.15, 0.95, 0.3))
-	for i in 9:
-		var b := i * TAU / 9.0
-		Craft.ball(shell, 0.1, Color("#6f6a68").darkened(0.08 * (i % 3)), Vector3(cos(b) * 0.4, sin(b) * 0.33, 0.0), Vector3(1.2, 1.0, 0.7))
-	crystal.add_child(Craft.bake(shell))
-	for i in 7:
-		var b := i * 2.4
-		var r := 0.05 + 0.028 * i
-		var c := Color("#b78bff") if i % 2 == 0 else Color("#8fd8ff")
-		var gem := Craft.cyl(crystal, 0.0, 0.05, 0.26 - 0.02 * (i % 4), c, Vector3(cos(b) * r, sin(b) * r, 0.08), Vector3(PI / 2.0 - sin(b) * 0.5, 0, -cos(b) * 0.5), 6)
-		gem.material_override = Craft.flat(c, 0.9)
-	var light := OmniLight3D.new()
-	light.light_color = Color("#b99bff")
-	light.omni_range = 2.6
-	light.light_energy = 1.6
-	light.position.z = 0.35
-	crystal.add_child(light)
-	crystal.set_meta("light", light)
-	add_child(crystal)
-	crystal.scale = Vector3.ONE * 0.05
-	crystal.create_tween().tween_property(crystal, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-
-
-func _close_crystal() -> void:
-	var old := crystal
-	crystal = null
-	var tw := old.create_tween()
-	tw.tween_property(old, "scale", Vector3.ONE * 0.05, 0.25)
-	tw.tween_callback(old.queue_free)
-
-
-func aims_at_crystal() -> bool:
-	return crystal != null and _aims(crystal.global_position, 0.42)
-
-
-## Geht der Blick höchstens width m an diesem Punkt vorbei?
-func _aims(at: Vector3, width: float) -> bool:
-	if player.state != "bottom":
-		return false
-	var cam: Camera3D = player.cam
-	var ahead := -cam.global_transform.basis.z
-	var t := (at - cam.global_position).dot(ahead)
-	return t > 0.0 and (cam.global_position + ahead * t).distance_to(at) < width
-
-
-## Kristalle abgeschlagen. Gibt zurück, wo sie waren.
-func take_crystal() -> Vector3:
-	var at := crystal.global_position
-	_close_crystal()
-	return at
-
-
-## Ein Brocken steckt in der Sohle, gegenüber vom Spieler.
-func _place_rock() -> void:
-	rock_hp = ROCK_HP
-	rock = Node3D.new()
-	var body := Node3D.new()
-	Craft.ball(body, 0.46, Color("#5a5350"), Vector3(0, 0.16, 0), Vector3(1.1, 0.95, 1.0))
-	for i in 5:
-		var a := i * TAU / 5.0
-		Craft.ball(body, 0.27, Color("#4b4644").lightened(0.06 * (i % 3)), Vector3(cos(a) * 0.34, 0.1 + 0.07 * (i % 2), sin(a) * 0.34), Vector3(1.1, 0.9, 1.0))
-	rock.add_child(Craft.bake(body))
-	var side := Vector3(-player.position.x, 0, -player.position.z)
-	side = side.normalized() if side.length() > 0.1 else Vector3(0, 0, -1).rotated(Vector3.UP, player.yaw)
-	rock.position = side * 0.7 + Vector3(0, Game.world_y(Game.depth), 0)
-	add_child(rock)
-	if crack and _flat(crack.position, rock.position) < 0.85:
-		crack.queue_free()   # läge sonst unter dem Brocken
-		crack = null
-
-
-## Durch den Brocken kann man nicht laufen.
-func _push_away() -> void:
-	var off := Vector2(player.position.x - rock.position.x, player.position.z - rock.position.z)
-	if off.length() < 0.75:
-		off = off.normalized() * 0.75 if off.length() > 0.01 else Vector2(0, 0.75)
-		player.position.x = rock.position.x + off.x
-		player.position.z = rock.position.z + off.y
-
-
-func aims_at_rock() -> bool:
-	return rock != null and _aims(rock.global_position + Vector3(0, 0.2, 0), 0.5)
-
-
-## Ein Schlag auf den Brocken, im Takt bis zu 2,5-mal so stark.
-func hit_rock(strength: float) -> void:
-	rock_hp -= strength
-	rock.rotation.y += randf_range(-0.1, 0.1)
-	rock.scale = Vector3.ONE * lerpf(0.7, 1.0, maxf(0.0, rock_hp) / ROCK_HP)
-	if rock_hp <= 0.0:
-		_break_rock()
-
-
-func _break_rock() -> void:
-	rock.queue_free()
-	rock = null
-	rock_broken.emit()

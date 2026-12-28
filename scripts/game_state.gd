@@ -246,6 +246,10 @@ var NPCS: Dictionary = {
 	"press": {"name": "Frau Aydın, Lokalzeitung", "short": "Frau Aydın", "pos": Vector3(-3.4, 0, 5.6),
 		"look": {"shirt": "#c0392b", "pants": "#2b2b2b", "skin": "#c9946b", "hair": "#2a1a12", "style": "locken", "smile": 0.3, "prop": "camera", "arms": [0.75, 0.75]}},
 	"mole": {"name": "Ein sehr alter Maulwurf", "short": "dem Maulwurf"},
+	# "camp" = steht im Bohrlager, nicht im Garten
+	"inge": {"name": "Frau Kowalski, Bergbau-Ingenieurin", "short": "Frau Kowalski", "camp": true,
+		"look": {"shirt": "#c8641f", "pants": "#39424e", "skin": "#e6bd98", "hard": "#f4f4f0", "prop": "clipboard", "hair": "#8a8580", "style": "zopf", "glasses": "#7a2f2a", "smile": 0.1, "mood": -0.1, "h": 0.97, "arms": [0.1, 0.8]}},
+	"funk": {"name": "Herr Krüger, über Funk", "short": "Herrn Krüger", "face": "kruger", "camp": true},
 }
 # Sprüche, wenn es gerade nichts zu besprechen gibt
 var SMALL_TALK: Dictionary = {
@@ -255,6 +259,8 @@ var SMALL_TALK: Dictionary = {
 	"post": ["Die Postbotin: „Ich hab nichts mehr für Sie. Seien Sie froh.“"],
 	"amt": ["Herr Schulz: „Ich bin gar nicht hier.“"],
 	"press": ["Frau Aydın: „Kein Kommentar ist auch ein Kommentar.“"],
+	"inge": ["Frau Kowalski: „Ich rechne. Bitte nicht wackeln.“", "Frau Kowalski: „Der Balken da knarzt. Das ist gut. Schlimm wird es, wenn er aufhört.“", "Frau Kowalski: „Vor der weichen Stelle erst das Geld zählen, dann graben.“", "Frau Kowalski: „Nasser Hohlraum? Fünfzehn Sekunden Pause. Mehr Urlaub hatte ich seit Mai nicht.“"],
+	"funk": ["Aus dem Funkgerät kommt Rauschen. Dann ein Rasenmäher.", "Herr Krüger: „Hier Krüger. Ende. Nein, Moment. Wie war das mit dem Knopf?“", "Herr Krüger: „Bei uns regnet es. Bei Ihnen auch?“"],
 }
 # Reihenfolge = Priorität pro Figur
 var ENC: Array = [
@@ -276,7 +282,23 @@ var ENC: Array = [
 	{"id": "k7", "npc": "kruger"},
 	{"id": "geo2", "npc": "geo", "choices": ["Nehmen Sie sich ein Stück mit.", "Das macht 300 €."]},
 	{"id": "press2", "npc": "press", "choices": ["Dunkel. Sehr dunkel.", "Man hört schon Neuseeland."]},
+	# Im Bohrlager
+	{"id": "i1", "npc": "inge"},
+	{"id": "i2", "npc": "inge", "choices": ["Dreimal nass, kommt sofort.", "Geht auch Leitungswasser?"]},
+	{"id": "i3", "npc": "inge"},
+	{"id": "i4", "npc": "inge"},
+	{"id": "i5", "npc": "inge", "choices": ["Ein Fangnetz unter der Kapsel.", "Nachtisch für die Kolonne."]},
+	{"id": "i6", "npc": "inge"},
+	{"id": "f1", "npc": "funk"},
+	{"id": "f2", "npc": "funk", "choices": ["Immer schön am Rand abstützen.", "Warum graben Sie denn?"]},
+	{"id": "f3", "npc": "funk"},
+	{"id": "f4", "npc": "funk"},
 ]
+
+const SAMPLES := 3             # so viele Wasserproben will Frau Kowalski
+
+func samples() -> int:
+	return int(flags.get("samples", 0))
 
 func flag(k: String) -> bool:
 	return bool(flags.get(k, false))
@@ -300,6 +322,16 @@ func enc_when(id: String) -> bool:
 		"k7": return chapter >= 1
 		"geo2": return chapter >= 1 and depth >= 900.0
 		"press2": return chapter >= 1 and depth >= 1000.0
+		"i1": return chapter >= 1 and int(n["kumpel"]) >= 1
+		"i2": return chapter >= 1 and enc.has("i1") and depth >= 1500.0
+		"i3": return flag("probeQuest") and samples() >= SAMPLES
+		"i4": return chapter >= 1 and enc.has("i1") and depth >= 12262.0
+		"i5": return chapter >= 1 and enc.has("i1") and depth >= 20000.0
+		"i6": return chapter >= 1 and enc.has("i1") and depth >= 33000.0 and depth < 35000.0
+		"f1": return chapter >= 1 and depth >= 1200.0
+		"f2": return chapter >= 1 and enc.has("f1") and depth >= 5000.0
+		"f3": return chapter >= 1 and enc.has("f2") and depth >= 12500.0
+		"f4": return chapter >= 1 and enc.has("f3") and depth >= 30000.0
 	return false
 
 func enc_lines(id: String) -> Array:
@@ -323,6 +355,19 @@ func enc_lines(id: String) -> Array:
 		"mole": return ["Ein sehr alter Maulwurf schiebt sich aus der Wand und blinzelt dich an.", "„Ihr Menschen grabt immer so laut.“", "„Aber ihr grabt tief. Das gefällt mir. Ich helfe dir.“"]
 		"k7": return ["Sie leben ja noch! Hannelore hat Ihnen einen Teller Suppe hingestellt. Am Dienstag.", "Ich habe so lange auf Ihr Loch aufgepasst. Es ist noch da.", "Nachts hört man es von da unten brummen. Ich schlafe seitdem besser."]
 		"geo2": return ["Ist das Granit? Der ist über 300 Millionen Jahre alt!", "Und bei Ihnen liegt er neben den Mülltonnen. Darf ich?"]
+		"i1": return ["Kowalski, Bergbau-Ingenieurin. Wer hat dieses Lager genehmigt?", "Ein Gartenzwerg mit Helm. Verstehe.", "Ich bleibe. Irgendjemand muss hier ja rechnen. Ihre Leute sind fleißig, aber eingeteilt sind sie nicht.", "Ab fünf Leuten lohnt sich das. Der Aushang dafür hängt an der Werkbank."]
+		"i2": return ["Ich brauche Grundwasser aus der Tiefe. Drei Proben, aus drei nassen Hohlräumen.", "Alle anderen ärgern sich über Wasser. Sie bekommen dafür einen besseren Kapselmotor."]
+		"i3": return ["Drei Proben, alle nass. So gründlich arbeitet nicht einmal das Amt.", "Das Wasser ist älter als jeder Fisch. Trinken Sie es bitte nicht.", "Der Motor ist eingestellt. Die Kapsel fährt ab jetzt ein Viertel schneller."]
+		"i4": return ["Bei 12.262 Metern haben die Russen aufgehört. 180 Grad, der Bohrer wurde weich wie Nudeln.", "Wir haben einen Gartenschlauch. Ich schreibe das lieber nicht ins Protokoll."]
+		"i5": return ["Gabbro. Ab hier wird es zäh, und ich habe noch Geld für genau eine Anschaffung.", "Was soll es sein?"]
+		"i6": return ["Noch zwei Kilometer, dann ist die Kruste zu Ende. Darunter hat noch nie jemand gestanden.", "Ich habe meiner Mutter gesagt, ich bin auf Fortbildung."]
+		"f1": return ["Hallo? Hier Krüger, vom Zaun. Hannelore hat das Funkgerät auf dem Dachboden gefunden.", "Ich wollte nur fragen, ob das Loch noch lange dauert. Die Leute parken schon bei uns."]
+		"f2": return ["Krüger hier. Ich habe auch angefangen. Hinter den Rosen.", "Vierzig Zentimeter! An einem Nachmittag!"]
+		"f3": return ["Ein Meter zehn. Hannelore sagt, ich soll zum Essen hochkommen. Ich habe gesagt: Ich bin auf der Sohle.", "Gefunden habe ich auch etwas. Eine Wäscheklammer. Dr. Weber wollte sie nicht."]
+		"f4":
+			if flag("krugerWhy"):
+				return ["Zwei Meter. Ich höre jetzt auf.", "Sie haben mal gefragt, warum ich grabe. Es war so still am Zaun, seit Sie weg sind.", "Mein Schwager aus Köln will helfen. Ich schicke ihn mit dem Aufzug. Er redet viel vom Dom."]
+			return ["Zwei Meter! Am Rand abgestützt, wie Sie gesagt haben. Hannelore hat ein Foto gemacht.", "Mein Schwager aus Köln will jetzt auch graben. Hier ist kein Platz mehr. Ich schicke ihn zu Ihnen. Er redet viel vom Dom."]
 		"press2": return ["Ein ganzer Kilometer! Das kommt auf Seite eins. Seite zwei ist das Kürbisfest.", "Wie ist es denn so da unten?"]
 	return []
 
@@ -332,6 +377,9 @@ func enc_reply(id: String, choice: int) -> Array:
 		"post": return ["Ordnung muss sein. Schönen Tag noch!"] if choice == 0 else ["Das hab ich jetzt nicht gesehen. Das Bauamt sieht sowas immer."]
 		"press": return ["… Nach Neuseeland. Das kommt auf die Titelseite!", "Unsere Leser werden Ihnen bestimmt etwas spenden."] if choice == 0 else ["Aha. Ich schreibe einfach „Anwohner gräbt“. Montags ist eh nie was los."]
 		"geo2": return ["Danke! Eins lege ich Ihnen schön hin. Schauen Sie mal beim Liegestuhl."] if choice == 0 else ["Dreihundert? Na gut. Die Uni zahlt, ich schreibe einfach „Werkzeug“ drauf."]
+		"i2": return ["Danke. Nehmen Sie den Hohlraum mit der größten Wassergefahr. Das sagt man auch nicht oft."] if choice == 0 else ["Nein. Aber ich habe kurz darüber nachgedacht."]
+		"i5": return ["Vernünftig. Bei einem Notaufstieg bleiben jetzt alle Klumpen und der halbe Korb da."] if choice == 0 else ["Es gibt Rote Grütze. Seit der Ansage graben alle ein Zehntel schneller."]
+		"f2": return ["Abstützen, jawohl. Ich nehme die Tomatenstangen."] if choice == 0 else ["Ach. Nur so. Ende."]
 		"press2": return ["„Dunkel.“ Sie machen es mir wirklich nicht leicht."] if choice == 0 else ["Schafe? Ich schreibe Schafe."]
 	return []
 
@@ -373,6 +421,18 @@ func enc_apply(id: String, choice: int) -> void:
 				_earn(300.0, "Dr. Weber zahlt 300 € für einen Stein.")
 		"press2":
 			flags["sheep"] = choice == 1
+		"i2":
+			flags["probeQuest"] = true
+		"i3":
+			flags["probeDone"] = true
+			toast.emit("Neuer Motor: Die Kapsel fährt 25 % schneller.", "big")
+		"i5":
+			flags["net" if choice == 0 else "dessert"] = true
+		"f2":
+			flags["krugerWhy"] = choice == 1
+		"f4":
+			n["kumpel"] += 1
+			toast.emit("Krügers Schwager gräbt jetzt mit. Er zählt als Kumpel.", "big")
 
 func _earn(v: float, text: String) -> void:
 	eur += v
@@ -398,7 +458,16 @@ func npc_visible(npc: String) -> bool:
 func side_lines() -> Array:
 	var out: Array = []
 	if at_camp():
-		return out   # die Leute warten im Garten, im Lager leuchtet dafür die Lampe am Aufzug
+		# Die Leute im Garten warten oben, dafür leuchtet die Lampe am Aufzug
+		if teams_waiting() > 0:
+			out.append(tr("★ Kolonne einteilen, der Aushang hängt an der Werkbank"))
+		if not pending_for("inge").is_empty():
+			out.append(tr("★ Frau Kowalski hat etwas zu besprechen"))
+		if not pending_for("funk").is_empty():
+			out.append(tr("★ Im Lager rauscht das Funkgerät"))
+		if flag("probeQuest") and samples() < SAMPLES:
+			out.append(tr("★ Wasser aus nassen Hohlräumen: %d von %d Proben") % [samples(), SAMPLES])
+		return out
 	if flag("ringQuest") and not flag("ringGiven"):
 		out.append(tr("★ Ring zu Herrn Krüger bringen") if flag("ringFound") else tr("★ Krügers Ehering finden (ab 10 m)"))
 	if flag("geoQuest") and not flag("geoDone"):
@@ -518,7 +587,7 @@ func lamp_max() -> float:
 	return role("light")
 
 func climb_v() -> float:
-	return role("travel")
+	return role("travel") * (1.25 if in_capsule() and flag("probeDone") else 1.0)
 
 func layer_idx(d: float) -> int:
 	for i in LAYERS.size():
@@ -581,6 +650,79 @@ func hint(t: String, kind: String = "") -> void:
 	if not in_capsule():
 		toast.emit(t, kind)
 
+# ---------- Trupps, ab Kapitel 2 ----------
+var teams: Dictionary = {}        # "kumpel0" -> 0 oder 1: Helfer, Stufe und gewählter Trupp
+var last_site := ""               # Art der letzten Stelle, für Abwechsler, Sturköpfe und Vorarbeiter
+var pick_wait := 0.0              # so lange hängen die Schilder schon ohne Antwort
+var digging := false              # der Spieler gräbt gerade selbst, setzt main.gd
+var away := false                 # der Spieler ist nicht auf der Sohle, setzt main.gd
+
+func team_pairs(h: String) -> Array:
+	return ch.get("teams", {}).get(h, [])
+
+func has_team(id: String) -> bool:
+	for h in ch.get("teams", {}):
+		for i in 3:
+			if teams.has(h + str(i)) and ch["teams"][h][i][int(teams[h + str(i)])]["id"] == id:
+				return true
+	return false
+
+## Darf diese Gruppe auf dieser Stufe schon eingeteilt werden?
+func team_open(h: Dictionary, i: int) -> bool:
+	return int(n[h["id"]]) >= int(h["double"][i])
+
+## Wie viele Entscheidungen warten an der Werkbank?
+func teams_waiting() -> int:
+	var sum := 0
+	for h in HELPERS:
+		for i in team_pairs(h["id"]).size():
+			if team_open(h, i) and not teams.has(h["id"] + str(i)):
+				sum += 1
+	return sum
+
+## Umschulen kostet, was die Kolonne sonst in einer Minute verdient. Die erste Wahl ist frei.
+func retrain_cost() -> float:
+	return maxf(1000.0, ceilf(crew_eur() / 10.0) * 600.0)
+
+func pick_team(h: Dictionary, i: int, k: int) -> bool:
+	var key: String = h["id"] + str(i)
+	if not team_open(h, i) or int(teams.get(key, -1)) == k:
+		return false
+	if teams.has(key):
+		var c := retrain_cost()
+		if eur < c:
+			return false
+		eur -= c
+	teams[key] = k
+	save_game()
+	return true
+
+## Was die Trupps gerade aus der ganzen Kolonne herausholen.
+func team_x() -> float:
+	var x := 1.0
+	if digging and not away and has_team("mit"):
+		x *= 1.4
+	if away and has_team("allein"):
+		x *= 1.4
+	if flag("dessert"):
+		x *= 1.1
+	if not site.is_empty():
+		if has_team("treu" if site.get("same", false) else "bunt"):
+			x *= 1.3
+		if float(site["left"]) <= 25.0 and has_team("end"):
+			x *= 2.0
+	return x
+
+## Die Werte einer Stelle samt Trupps, für die laufende Stelle und für die Schilder.
+func spot_x(o: Dictionary, what: String) -> float:
+	var v := float(o.get(what, 1.0))
+	match what:
+		"speed":
+			v *= (1.4 if o.get("id", "") == "weich" and has_team("eil") else 1.0) * (1.25 if has_team("druck") else 1.0)
+		"price":
+			v *= (1.4 if o.get("id", "") == "erz" and has_team("erz") else 1.0) * (1.4 if has_team("kern") else 1.0)
+	return v
+
 # ---------- Stellen, ab Kapitel 2 ----------
 signal site_event(what: String)   # "wasser", "fund" oder "fertig"
 const PRIZE_STEP := 5000.0
@@ -589,7 +731,7 @@ var offers: Array = []            # die drei Schilder
 var prizes := 0                   # so viele Tiefenprämien liegen schon hinter einem
 
 func site_x(what: String) -> float:
-	return float(site.get(what, 1.0))
+	return spot_x(site, what)
 
 func roll_sites() -> void:
 	offers = []
@@ -597,29 +739,40 @@ func roll_sites() -> void:
 		var o := {"id": s["id"], "name": s["name"], "speed": s["speed"].pick_random(), "price": s["price"].pick_random()}
 		if s.has("risk"):
 			o["risk"] = s["risk"].pick_random()
-			# Der Fund ist so viel wert wie gut eine Minute Arbeit
-			var worth := maxf(crew_eur() * 70.0, cap_kg() * float(current_layer()["price"]) * 0.5)
+			o["nass"] = randf() < float(o["risk"])
+			# Der Fund ist so viel wert wie knapp zwei Minuten Arbeit
+			var worth := maxf(crew_eur() * 110.0, cap_kg() * float(current_layer()["price"]) * 0.8) * (1.5 if has_team("greifer") else 1.0)
 			var round_to := pow(10.0, floorf(log(worth) / log(10.0)) - 1.0)
 			o["fund"] = roundf(worth / round_to) * round_to
 		offers.append(o)
+	if has_team("xxl"):
+		var big: Dictionary = offers.pick_random()
+		var best: String = {"erz": "price", "weich": "speed", "hohl": "fund"}[big["id"]]
+		big[best] = float(big[best]) * 1.5
+		big["xxl"] = true
 	offers.shuffle()
 
 func choose_site(i: int) -> void:
 	site = offers[i]
-	site.merge({"left": float(ch["site_time"]), "d0": depth, "e0": total_eur, "half": false, "wet": 0.0})
+	site.merge({"left": float(ch["site_time"]), "d0": depth, "e0": total_eur, "half": false, "wet": 0.0, "same": offers[i]["id"] == last_site})
+	last_site = site["id"]
+	pick_wait = 0.0
 	offers = []
 	save_game()
 
 ## Die Zeit läuft auch weiter, während man oben ist. Zur Halbzeit zeigt der Hohlraum, was drin ist.
 func update_site(delta: float) -> void:
 	if site.is_empty():
+		_foreman(delta)
 		return
 	site["left"] = float(site["left"]) - delta
 	site["wet"] = maxf(0.0, float(site["wet"]) - delta)
 	if site.has("risk") and not site["half"] and float(site["left"]) < float(ch["site_time"]) / 2.0:
 		site["half"] = true
-		if randf() < float(site["risk"]):
-			site["wet"] = 15.0
+		if site.get("nass", false):
+			site["wet"] = 5.0 if has_team("pumpe") else 15.0
+			if flag("probeQuest") and not flag("probeDone"):
+				flags["samples"] = samples() + 1
 			site_event.emit("wasser")
 		else:
 			eur += float(site["fund"])
@@ -630,8 +783,22 @@ func update_site(delta: float) -> void:
 		site = {}
 		save_game()
 
+## Der Vorarbeiter schickt die Kolonne wieder an die letzte Stelle, wenn sich niemand meldet.
+func _foreman(delta: float) -> void:
+	if not in_capsule() or last_site == "" or not has_team("wahl"):
+		return
+	pick_wait += delta
+	if pick_wait < 10.0:
+		return
+	if offers.is_empty():
+		roll_sites()
+	for i in offers.size():
+		if offers[i]["id"] == last_site:
+			choose_site(i)
+			return
+
 func prize_eur() -> float:
-	return roundf(PRIZE_STEP * KG_PER_M * float(current_layer()["price"]) * float(ch.get("site_prize", 0.0)))
+	return roundf(PRIZE_STEP * KG_PER_M * float(current_layer()["price"]) * float(ch.get("site_prize", 0.0)) * (2.0 if has_team("praemie") else 1.0))
 
 ## Alle 5 km gibt es Geld. So lohnt sich Tiefe auch dann, wenn kein Auftrag mehr offen ist.
 func check_prize() -> void:
@@ -700,6 +867,9 @@ func sell(knapp: bool = false, under_t: float = 0.0) -> void:
 	if knapp:
 		m *= 1.5
 		bon.append(_bon_row(tr("Nervenkitzel"), fmt_x(1.5)))
+	if has_team("ladung"):
+		m *= 1.5
+		bon.append(_bon_row(tr("Vollgeladen"), fmt_x(1.5)))
 	if flag("famous"):
 		m *= 1.15
 		bon.append(_bon_row(tr("Leserspenden"), "+15 %"))
@@ -731,7 +901,7 @@ func helper_rate() -> float:
 		sum += float(h["rate"]) * int(n[h["id"]]) * pow(2.0, _doubled(h))
 	if float(site.get("wet", 0.0)) > 0.0:
 		return 0.0   # alle schöpfen Wasser
-	return sum * tool_crew() * (1.5 if ex.has("coffee") else 1.0) * (2.0 if ex.has("shift") else 1.0) * (3.0 if mod_is("mole") or mod_is("crew") else 1.0)
+	return sum * tool_crew() * (1.5 if ex.has("coffee") else 1.0) * (2.0 if ex.has("shift") else 1.0) * (3.0 if mod_is("mole") or mod_is("crew") else 1.0) * team_x()
 
 ## So viel stärker macht das Werkzeug die ganze Kolonne.
 func tool_crew() -> float:
@@ -761,7 +931,7 @@ func haul_rate() -> float:
 	var sum := 0.0
 	for h in HELPERS:
 		sum += float(h.get("haul", 0.0)) * int(n[h["id"]])
-	return sum
+	return sum * (2.0 if has_team("band") else 1.0)
 
 ## Verkauft laufend aus dem Korb, ohne Boni. Wer selbst hochfährt, bekommt mehr.
 func haul(delta: float) -> void:
@@ -971,7 +1141,7 @@ func save_game() -> void:
 		"lv": lv, "trips": trips, "sold_kg": sold_kg, "streak": streak, "best_trip": best_trip,
 		"bag": bag, "book": book, "found_total": found_total, "best_rarity": best_rarity, "sonar": sonar,
 		"n": n, "ex": ex, "q_done": q_done, "best_mult": best_mult, "best_load": best_load,
-		"flags": flags, "enc": enc, "site": site, "ms": ms, "t": Time.get_unix_time_from_system(),
+		"flags": flags, "enc": enc, "site": site, "teams": teams, "last_site": last_site, "ms": ms, "t": Time.get_unix_time_from_system(),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f:
@@ -1016,6 +1186,8 @@ func load_game() -> bool:
 	ex = data.get("ex", {})
 	q_done = data.get("q_done", {})
 	flags = data.get("flags", {})
+	teams = data.get("teams", {})
+	last_site = data.get("last_site", "")
 	enc = data.get("enc", {})
 	ms = int(data.get("ms", 0))
 	# Ältere Spielstände: schon erreichte Meilensteine nicht noch einmal melden
@@ -1045,11 +1217,11 @@ var night_eur := 0.0           # Verdienst der Nachtschicht, main.gd meldet ihn
 
 ## Die Kolonne hat weitergearbeitet, während das Spiel aus war. Nur Geld, die Tiefe bleibt.
 func _night_shift(since: float) -> void:
-	var away := Time.get_unix_time_from_system() - since
+	var gone := Time.get_unix_time_from_system() - since
 	night_eur = 0.0
-	if chapter == 0 or since <= 0.0 or away < 120.0:
+	if chapter == 0 or since <= 0.0 or gone < 120.0:
 		return
-	night_eur = roundf(crew_eur() * minf(away, NIGHT_MAX) * NIGHT_PACE)
+	night_eur = roundf(crew_eur() * minf(gone, NIGHT_MAX) * NIGHT_PACE * (3.0 if has_team("nacht") else 1.0))
 	eur += night_eur
 	total_eur += night_eur
 
@@ -1075,6 +1247,7 @@ func reset_game() -> void:
 	bag = []; book = {}; found_total = 0; best_rarity = -1; sonar = {}
 	_reset_counters(); ex = {}; q_done = {}; best_mult = 1.0; best_load = 0.0
 	flags = {}; enc = {}; ms = 0; site = {}; offers = []; prizes = 0
+	teams = {}; last_site = ""; pick_wait = 0.0
 	batt = lamp_max()
 	save_game()
 

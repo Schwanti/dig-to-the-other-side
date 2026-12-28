@@ -21,6 +21,8 @@ var book_grid: GridContainer
 var fact_l: Label
 var tabs: HBoxContainer
 var page := -1            # Seite im Album, -1 = die des Kapitels
+var crew_box: VBoxContainer
+const CREW_PAGE := 2      # der Aushang mit den Trupps
 
 
 func _ready() -> void:
@@ -68,6 +70,9 @@ func _ready() -> void:
 	book_grid.add_theme_constant_override("h_separation", 8)
 	book_grid.add_theme_constant_override("v_separation", 8)
 	b.add_child(book_grid)
+	crew_box = VBoxContainer.new()
+	crew_box.add_theme_constant_override("separation", 5)
+	b.add_child(crew_box)
 	fact_l = Paper.wrap(Paper.label(b, "", 19, Paper.PEN), 396)
 	fact_l.custom_minimum_size.y = 54
 	close_b = Paper.button(b, "", 20, "knopf", null, Paper.FAT)
@@ -92,7 +97,7 @@ func _process(_delta: float) -> void:
 
 func open() -> void:
 	visible = true
-	page = Game.chapter
+	page = CREW_PAGE if Game.teams_waiting() > 0 else Game.chapter
 	Game.capture_mouse(false)
 	Sfx.play("card")
 	_rebuild()
@@ -203,6 +208,9 @@ func _card(icon: String, title: String, ad: String, effect: String, cost: float,
 ## Sammelalbum: eingeklebte Bilder mit Anzahl, fehlende als blasser Umriss.
 func _rebuild_book() -> void:
 	_clear(book_grid)
+	_clear(crew_box)
+	crew_box.visible = page == CREW_PAGE
+	book_grid.visible = not crew_box.visible
 	book_title.text = tr("Mein Album, %d von %d") % [Game.book.size(), Game.album_size()]
 	fact_l.text = "Zeig mit der Maus auf ein Bild."
 	# Die zweite Seite gibt es, sobald man im zweiten Kapitel ist
@@ -214,6 +222,14 @@ func _rebuild_book() -> void:
 			t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			t.modulate = Color.WHITE if p == page else Color(0.78, 0.8, 0.76)
 			t.pressed.connect(_turn.bind(p))
+		var wait := Game.teams_waiting()
+		var c := Paper.button(tabs, tr("Trupps, %d offen") % wait if wait > 0 else "Trupps", 17)
+		c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		c.modulate = Color.WHITE if page == CREW_PAGE else Color(0.78, 0.8, 0.76)
+		c.pressed.connect(_turn.bind(CREW_PAGE))
+	if page == CREW_PAGE:
+		_rebuild_crew()
+		return
 	var i := 0
 	for F in Game.FINDS:
 		i += 1
@@ -225,6 +241,50 @@ func _rebuild_book() -> void:
 			F["fact"] if has else tr("Seltenheit: %s. Liegt irgendwo da unten.") % tr(rarity["name"]))
 	if Game.flag("ringFound") and page == 0:
 		_sticker("ring", tr("Krügers Ring"), 1, Color("#ffcf3f"), "Wieder am richtigen Finger. Das Bild durftest du behalten." if Game.flag("ringGiven") else "Gehört dir nicht. Bring ihn rüber.")
+
+
+## Aushang: je Helfergruppe drei Entscheidungen. Was gewählt ist, hat ein Kreuz.
+func _rebuild_crew() -> void:
+	book_title.text = "Wer macht was?"
+	fact_l.text = tr("Die erste Wahl ist frei. Umschulen kostet %s.") % Game.fmt_eur(Game.retrain_cost())
+	for h in Game.HELPERS:
+		var pairs := Game.team_pairs(h["id"])
+		if pairs.is_empty() or not Game.unlocked(h):
+			continue
+		Paper.label(crew_box, tr("%s, %d dabei") % [tr(h["name"]), Game.n[h["id"]]], 18, Paper.INK, Paper.FAT)
+		for i in pairs.size():
+			if not Game.team_open(h, i):
+				Paper.label(crew_box, tr("Nächste Entscheidung ab %d") % int(h["double"][i]), 17, Paper.FADED)
+				break
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			crew_box.add_child(row)
+			var now := int(Game.teams.get(h["id"] + str(i), -1))
+			for k in 2:
+				_team_button(row, h, i, k, now)
+
+
+func _team_button(row: Control, h: Dictionary, i: int, k: int, now: int) -> void:
+	var team: Dictionary = Game.team_pairs(h["id"])[i][k]
+	var b := Paper.button(row, "", 17, "stift", Color("#ffe58a") if now == k else null)
+	b.custom_minimum_size = Vector2(194, 58)
+	b.disabled = now >= 0 and now != k and Game.eur < Game.retrain_cost()
+	b.modulate = Color(0.8, 0.8, 0.78) if now >= 0 and now != k else Color.WHITE
+	b.pressed.connect(func():
+		if Game.pick_team(h, i, k):
+			Sfx.play("stamp")
+			_rebuild())
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_FULL_RECT)
+	v.offset_left = 10
+	v.offset_top = 5
+	v.offset_right = -6
+	v.add_theme_constant_override("separation", -3)
+	b.add_child(v)
+	Paper.label(v, ("x  " if now == k else "") + tr(team["name"]), 16, Paper.RED if now == k else Paper.INK, Paper.FAT)
+	Paper.wrap(Paper.label(v, team["desc"], 16, Color("#55493a")), 176)
+	for c in b.find_children("*", "Control", true, false):
+		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
 func _turn(p: int) -> void:
@@ -256,7 +316,10 @@ func _sticker(icon: String, title: String, count: int, color: Color, fact: Strin
 
 
 func _buy_helper(h: Dictionary) -> void:
+	var before := Game.teams_waiting()
 	if Game.buy_helper(h):
+		if Game.teams_waiting() > before:
+			page = CREW_PAGE   # gerade ist eine Entscheidung dazugekommen
 		_rebuild()
 
 

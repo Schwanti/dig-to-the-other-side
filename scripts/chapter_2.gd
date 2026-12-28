@@ -66,6 +66,22 @@ const DATA := {
 		{"id": "bohrer", "name": "Brunnenbohrer", "rate": 18.0, "cost": 120000, "growth": 1.3, "double": [5, 15, 30], "needs": {"bagger": 5}, "desc": "Sucht Wasser. Sag ihm nichts."},
 		{"id": "band", "name": "Becherwerk", "rate": 0.0, "haul": 6.0, "cost": 2500, "growth": 1.6, "needs": {"kumpel": 1}, "desc": "Leert den Korb, während du gräbst."},
 	],
+	# Trupps: Bei 5, 15 und 30 Helfern entscheidet man, worauf sich die Gruppe versteht.
+	# Je zwei zur Wahl, die Regeln dazu stehen in game_state.gd unter "Trupps".
+	"teams": {
+		"kumpel": [
+			[{"id": "erz", "name": "Erztrupp", "desc": "Erzader: Geld ×1,4"}, {"id": "eil", "name": "Eiltrupp", "desc": "Weiche Stelle: Tempo ×1,4"}],
+			[{"id": "mit", "name": "Mitmacher", "desc": "Gräbst du mit: alle ×1,4"}, {"id": "allein", "name": "Selbstläufer", "desc": "Bist du oben: alle ×1,4"}],
+			[{"id": "bunt", "name": "Abwechsler", "desc": "Neue Stelle: alle ×1,3"}, {"id": "treu", "name": "Sturköpfe", "desc": "Gleiche Stelle: alle ×1,3"}]],
+		"bagger": [
+			[{"id": "greifer", "name": "Großer Greifer", "desc": "Fund im Hohlraum ×1,5"}, {"id": "pumpe", "name": "Pumpe an Bord", "desc": "Wasser: 5 statt 15 s"}],
+			[{"id": "ladung", "name": "Vollgeladen", "desc": "Was du hochbringst: ×1,5"}, {"id": "band", "name": "Fließband", "desc": "Becherwerke ×2 so schnell"}],
+			[{"id": "xxl", "name": "Große Schilder", "desc": "Eine Stelle ist XXL: ×1,5"}, {"id": "wahl", "name": "Vorarbeiter", "desc": "Wählt nach 10 s wie zuletzt"}]],
+		"bohrer": [
+			[{"id": "praemie", "name": "Tiefbohrer", "desc": "Tiefenprämie ×2"}, {"id": "probe", "name": "Probebohrung", "desc": "Schild zeigt, ob es nass ist"}],
+			[{"id": "kern", "name": "Kernproben", "desc": "Geld ×1,4 an jeder Stelle"}, {"id": "druck", "name": "Voller Druck", "desc": "Tempo ×1,25 an jeder Stelle"}],
+			[{"id": "end", "name": "Endspurt", "desc": "Letzte 25 s: alle ×2"}, {"id": "nacht", "name": "Nachtschicht", "desc": "Spiel aus: Verdienst ×3"}]],
+	},
 	# Jedes Extra nimmt einem einen Handgriff ab
 	"extras": [
 		{"id": "boss", "name": "Lagermeisterin", "cost": 5000, "needs": {"kumpel": 1}, "desc": "Zieht mit dem Lager hinterher. Nur 10 € pro Meter.", "have": "Packt schon wieder."},

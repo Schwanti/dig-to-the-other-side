@@ -114,7 +114,7 @@ func _finish() -> void:
 
 func _render() -> void:
 	who_l.text = Game.NPCS[enc_data["npc"]]["name"]
-	face.kind = enc_data["npc"]
+	face.kind = Game.NPCS[enc_data["npc"]].get("face", enc_data["npc"])
 	face.pivot_offset = face.size / 2.0
 	face.rotation = 0.05 if idx % 2 == 0 else -0.05   # wackelt bei jedem Satz ein bisschen
 	for c in choice_box.get_children():

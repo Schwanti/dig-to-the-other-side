@@ -166,6 +166,8 @@ func _process(delta: float) -> void:
 	if Game.role_lv("power") >= int(Game.ch["auto_from"]) and Input.is_action_pressed("dig") and Game.mouse_captured:
 		_on_dig(false)
 
+	Game.digging = clock - last_hit < 1.0
+	Game.away = player.state != "bottom"
 	# Vor dem Schacht, sonst hängt der Boden der Kolonne ein Bild hinterher
 	Game.update_site(delta)
 	_update_helpers(delta)
@@ -368,7 +370,9 @@ func _on_site_event(what: String) -> void:
 	match what:
 		"wasser":
 			Sfx.play("splash", 0.6)
-			Game.toast.emit("Wasser im Hohlraum! Die Kolonne schöpft 15 Sekunden lang.", "warn")
+			Game.toast.emit(tr("Wasser im Hohlraum! Die Kolonne schöpft %d Sekunden lang.") % roundi(float(Game.site["wet"])), "warn")
+			if Game.flag("probeQuest") and not Game.flag("probeDone") and Game.samples() <= Game.SAMPLES:
+				Game.toast.emit(tr("Wasserprobe %d von %d. Frau Kowalski freut sich, auf ihre Art.") % [Game.samples(), Game.SAMPLES], "gold")
 		"fund":
 			Sfx.play("gold")
 			Sfx.play("find", 1.2)
@@ -700,6 +704,7 @@ const ROPE_IN := 6.0                # so hoch über ihrem Platz seilen sich Neue
 const BELT_ANGLES := [5.55, 0.45, 5.8, 0.72, 5.3]
 const BUCKET_GAP := 0.6
 var crew_mesh := {}
+var team_signs: Array = []
 
 ## Kumpel und Bagger arbeiten auf der Sohle, das Becherwerk leert den Korb.
 func _update_crew(delta: float) -> void:
@@ -715,6 +720,7 @@ func _update_crew(delta: float) -> void:
 	_fill_crew("bagger", _make_digger, first)
 	_fill_crew("bohrer", _make_rig, first)
 	_fill_belts()
+	_hang_team_signs()
 	Game.haul(delta)
 	# Je mehr Becherwerke, desto flotter laufen sie, aber nur mit etwas im Korb
 	belt_t = fmod(belt_t + delta * (0.8 + Game.haul_rate() * 0.05 if Game.load_kg > 0.0 else 0.0), BUCKET_GAP)
@@ -789,6 +795,30 @@ func _fill_crew(id: String, make: Callable, at_once: bool) -> void:
 	for h in Game.HELPERS:
 		if h["id"] == id:
 			crew.set_meta(id + "_x", Game._doubled(h))
+
+
+## Pappschilder an der Wand: Hier arbeitet, wer als was eingeteilt ist.
+func _hang_team_signs() -> void:
+	var key := str(Game.teams) + TranslationServer.get_locale()
+	if crew.get_meta("teams", "") == key:
+		return
+	crew.set_meta("teams", key)
+	for s in team_signs:
+		s.queue_free()
+	team_signs.clear()
+	for h in Game.HELPERS:
+		var names := PackedStringArray()
+		for i in Game.team_pairs(h["id"]).size():
+			if Game.teams.has(h["id"] + str(i)):
+				names.append(tr(Game.team_pairs(h["id"])[i][int(Game.teams[h["id"] + str(i)])]["name"]))
+		if names.is_empty():
+			continue
+		var s := Craft.sign_board("\n".join(names), Vector2(0.62, 0.1 + 0.11 * names.size()), 0.085, "pappe")
+		var a := 0.0   # an der Leiter, dort hängt sonst nichts
+		s.position = Vector3(cos(a), 0, sin(a)) * (Game.R - 0.3) + Vector3(0, {"kumpel": 2.1, "bagger": 2.75, "bohrer": 3.4}[h["id"]], 0)
+		s.rotation.y = atan2(-cos(a), -sin(a))
+		crew.add_child(s)
+		team_signs.append(s)
 
 
 ## Wer auf der Sohle steht, rückt an die gewählte Stelle heran und dreht sich zu ihr.
@@ -1220,10 +1250,12 @@ func _update_lamp(delta: float) -> void:
 
 
 func _faint() -> void:
-	Game.load_kg = 0.0
-	Game.load_val = 0.0
+	# Das Fangnetz von Frau Kowalski rettet alle Klumpen und den halben Korb
+	var net := Game.in_capsule() and Game.flag("net")
+	Game.load_kg *= 0.5 if net else 0.0
+	Game.load_val *= 0.5 if net else 0.0
 	# Die Hälfte der Klumpen geht verloren
-	var lost := Game.bag.size() / 2
+	var lost := 0 if net else Game.bag.size() / 2
 	for i in lost:
 		Game.bag.remove_at(randi() % Game.bag.size())
 	var items: Array = Game.bag.duplicate()
@@ -1236,7 +1268,12 @@ func _faint() -> void:
 	Game.streak = 0
 	_end_trip()
 	player.place_at_base()
-	Game.toast.emit(Game.text("faint"), "warn")
+	if net:
+		Game.sell()
+		Game.streak = 0
+		Game.toast.emit("Notaufstieg! Das Netz hat alle Klumpen und den halben Korb gefangen.", "warn")
+	else:
+		Game.toast.emit(Game.text("faint"), "warn")
 	if had_streak > 1:
 		Game.toast.emit(Game.text("streak_lost") % had_streak, "warn")
 	Game.save_game()
@@ -1471,7 +1508,7 @@ func _update_light() -> void:
 	if not Game.in_capsule() and ratio < 0.25 and randf() < (0.25 - ratio) * 1.2:
 		flick = 0.15
 	var on := 1.0 if Game.batt > 0.0 else 0.0
-	player.lamp.light_energy = (1.8 + Game.lv["lamp"] * 0.5) * flick * on * (0.35 if Game.in_capsule() and player.state == "climb" else 1.0)
+	player.lamp.light_energy = (1.8 + Game.lv["lamp"] * 0.5) * flick * on * (1.0 if not Game.in_capsule() or player.state == "bottom" else (0.35 if player.state == "climb" else 0.2))
 	player.lamp.spot_range = 18.0 + Game.lv["lamp"] * 8.0
 	player.near_light.light_energy = 0.35 * flick * on
 	player.lamp.visible = under > 0.5

@@ -16,6 +16,8 @@ const BENCH_POS := Vector3(2.5, 0.0, -2.4)
 const CHUTE_POS := Vector3(-2.35, 0.0, -1.5)
 const CART_POS := Vector3(-3.0, 0.0, 0.0)
 const LIFT_ANGLE := 1.6         # Aufzug in den Garten, Richtung von der Lagermitte aus
+const INGE_POS := Vector3(-1.75, 0.0, 2.6)
+const RADIO_POS := Vector3(2.22, 0.36, 2.85)
 const TIMBER := Color("#7c5632")
 
 var player                      # setzt main.gd vor dem Einhängen
@@ -29,6 +31,10 @@ var streak_label: Label3D
 var lift_lamp: MeshInstance3D   # leuchtet, wenn oben jemand wartet
 var lift_light: OmniLight3D
 var lift_note: Node3D
+var inge: Node3D                # Frau Kowalski
+var inge_bang: Node3D
+var radio: Node3D               # Funkgerät, darüber spricht Herr Krüger
+var radio_lamp: MeshInstance3D
 
 
 func _ready() -> void:
@@ -38,6 +44,7 @@ func _ready() -> void:
 	_build_furniture()
 	_build_lift()
 	_build_signs()
+	_build_people()
 	menu_cam = Camera3D.new()
 	menu_cam.fov = 62.0
 	add_child(menu_cam)
@@ -55,12 +62,15 @@ func update(delta: float) -> void:
 	var on := lift_note.visible and fmod(clock, 1.6) < 1.0
 	lift_lamp.visible = on
 	lift_light.visible = on
+	_update_people(delta)
 
 
 func refresh() -> void:
 	depth_label.text = tr("Bohrlager\n%s m") % Game.fmt_num(Game.base_depth)
 	streak_label.text = tr("Unfallfrei seit\n%d Gängen") % Game.streak
 	lift_note.visible = Game.garden_waiting()
+	inge.visible = int(Game.n["kumpel"]) >= 1
+	radio.visible = Game.depth >= 1200.0
 
 
 func origin_changed() -> void:
@@ -81,7 +91,20 @@ func at_lift() -> bool:
 
 
 func near_npc() -> String:
-	return ""
+	if player.state != "base":
+		return ""
+	var me := Vector2(player.position.x, player.position.z)
+	var best := ""
+	var best_d := 1.5
+	for id in {"inge": INGE_POS, "funk": RADIO_POS}:
+		if id == "inge" and not inge.visible or id == "funk" and not radio.visible:
+			continue
+		var at: Vector3 = INGE_POS if id == "inge" else RADIO_POS
+		var d := me.distance_to(Vector2(at.x, at.z))
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
 
 
 ## Hält den Spieler im Raum, weg vom Loch und aus den Möbeln.
@@ -318,6 +341,54 @@ func _build_lift() -> void:
 	lift_note.rotation.z = 0.06
 	lift.add_child(lift_note)
 	obstacles.append([lift.position, 0.85])   # so bleibt das Schild lesbar
+
+
+## Frau Kowalski rechnet, und auf der Kiste steht das Funkgerät.
+func _build_people() -> void:
+	inge = Craft.person(Game.NPCS["inge"]["look"])
+	inge.position = INGE_POS
+	inge.rotation.y = atan2(-INGE_POS.x, -INGE_POS.z)
+	add_child(inge)
+	obstacles.append([INGE_POS, 0.45])
+	inge_bang = Node3D.new()
+	Craft.ball(inge_bang, 0.15, Color("#fbf4e2"), Vector3.ZERO, Vector3(1.15, 0.95, 0.25))
+	Craft.cyl(inge_bang, 0.04, 0.0, 0.11, Color("#fbf4e2"), Vector3(-0.05, -0.16, 0), Vector3(0, 0, -0.4))
+	Craft.text3d(inge_bang, "!", 0.3, 0.23, Paper.RED, Vector3(0, 0, 0.06), Paper.FAT)
+	inge.add_child(inge_bang)
+
+	radio = Node3D.new()
+	radio.position = RADIO_POS
+	radio.rotation.y = atan2(-RADIO_POS.x, -RADIO_POS.z)
+	add_child(radio)
+	var g := Node3D.new()
+	Craft.box(g, Vector3(0.36, 0.22, 0.16), Color("#54614a"), Vector3(0, 0.11, 0))
+	Craft.box(g, Vector3(0.15, 0.13, 0.01), Color("#2b2a26"), Vector3(-0.08, 0.11, 0.083))
+	for i in 4:
+		Craft.box(g, Vector3(0.13, 0.008, 0.006), Color("#8b8f96"), Vector3(-0.08, 0.07 + i * 0.027, 0.09))
+	for x in [0.05, 0.12]:
+		Craft.cyl(g, 0.024, 0.024, 0.03, Color("#d9d2bd"), Vector3(x, 0.07, 0.09), Vector3(PI / 2.0, 0, 0))
+	Craft.cyl(g, 0.006, 0.008, 0.62, Color("#8b8f96"), Vector3(0.14, 0.5, -0.03), Vector3(0, 0, -0.18), 5)
+	Craft.box(g, Vector3(0.06, 0.13, 0.04), Color("#2b2a26"), Vector3(-0.27, 0.07, 0.03), Vector3(0.1, 0.3, 0.1))
+	radio.add_child(Craft.bake(g))
+	radio_lamp = Craft.ball(radio, 0.022, Color("#ff6a4a"), Vector3(0.09, 0.165, 0.09))
+	radio_lamp.material_override = Craft.flat(Color("#ff5a3a"), 3.0)
+
+
+func _update_people(delta: float) -> void:
+	radio_lamp.visible = not Game.pending_for("funk").is_empty() and fmod(clock, 0.9) < 0.5
+	if not inge.visible:
+		return
+	var who: String = dialog.enc_data.get("npc", "") if dialog.active else ""
+	inge_bang.visible = who != "inge" and not Game.pending_for("inge").is_empty()
+	var to: Vector3 = player.position - inge.position
+	inge_bang.position = Vector3(0.26, 2.0 + sin(clock * 4.0) * 0.04, 0)
+	inge_bang.rotation = Vector3(0, atan2(to.x, to.z) - inge.rotation.y, sin(clock * 2.6) * 0.08)
+	# Schaut den Spieler an, wenn er da ist, sonst aufs Klemmbrett
+	var head: Node3D = inge.get_meta("head")
+	var here: bool = player.state == "base"
+	var want := clampf(wrapf(atan2(to.x, to.z) - inge.rotation.y, -PI, PI), -1.1, 1.1) if here else 0.0
+	head.rotation.y = lerp_angle(head.rotation.y, want, 1.0 - exp(-delta * 5.0))
+	head.rotation.x = sin(clock * 11.0) * 0.07 if who == "inge" else (0.0 if here else 0.3)
 
 
 func _build_signs() -> void:

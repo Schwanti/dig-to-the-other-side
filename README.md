@@ -138,6 +138,8 @@ Damit ist Kapitel 1 vollständig.
 
 **Paket 13c (fertig, Testfassung):** Du zeigst, sie graben. Alle 75 Sekunden hängen unten drei Schilder: Erzader (viel Geld, langsam), Weiche Stelle (schnell, wenig Geld) oder Hohlraum (großer Fund oder Wasser). Die ganze Kolonne zieht an die gewählte Stelle. Neue Hämmer machen auch die Kolonne stärker, und alle 5 km gibt es eine Tiefenprämie. Dafür sind in Kapitel 2 Risse, Kristalle in der Wand, Brocken, Goldader, Fahrt-Karten und die meisten Meldungen raus.
 
+**Paket 13d (Testfassung):** Trupps: Bei 5, 15 und 30 Helfern entscheidet man an der Werkbank, worauf sich die Gruppe versteht. Im Bohrlager steht Frau Kowalski mit einem eigenen Auftrag, und Herr Krüger meldet sich über Funk. Neue Trupps stehen unter `"teams"` in der Kapiteldatei, ihre Regeln in `game_state.gd`.
+
 Als Nächstes ein Spieltest: Eine Minute die Maus loslassen, bleibt es trotzdem spannend? Wie es weitergeht, steht in `docs/arbeitspakete-kapitel-2.md`.
 
 ## Fremde Inhalte

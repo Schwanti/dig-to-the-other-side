@@ -167,7 +167,7 @@ Anlass: Unten fühlte es sich nach Klicksimulator an. Man tat vom ersten bis zum
 | --- | --- | --- | --- |
 | Erzader | ×0,4 | ×3 bis ×3,8 | |
 | Weiche Stelle | ×2,4 bis ×3,6 | ×0,25 | |
-| Hohlraum | ×1 | ×0,8 | nach der Hälfte ein Fund, etwa 70 s Verdienst, oder zu 20 bis 60 % Wasser: 15 s Stillstand |
+| Hohlraum | ×1 | ×0,8 | nach der Hälfte ein Fund, etwa 110 s Verdienst (seit 13d, vorher 70), oder zu 20 bis 60 % Wasser: 15 s Stillstand |
 
 - **Dauer:** 75 Sekunden, auch während man oben ist. Danach hängen neue Schilder. Wer nicht wählt, gräbt normal weiter.
 - **Gilt für alle:** Tempo und Geld zählen für Kolonne und eigenes Graben.
@@ -178,6 +178,28 @@ Anlass: Unten fühlte es sich nach Klicksimulator an. Man tat vom ersten bis zum
 **Simulation** (vereinfacht, nur zum Vergleichen): Wer immer dieselbe Stelle nimmt, braucht bis 35 km 16 bis 19 Minuten, wer mitdenkt 13 und nutzt alle drei. Ohne Stellen sind es 18.
 
 **Spieltest:** Eine Minute die Maus loslassen. Überlegt man trotzdem, welche Stelle als Nächstes dran ist? Erst danach kommen Spezialisierung bei 5, 15 und 30 Helfern und Projekte aus Funden.
+
+## Paket 13d: Trupps, Frau Kowalski und das Funkgerät (Testfassung)
+
+Anlass: Bewertung des ganzen Spiels mit dem Skill `game-review`, 6,3 von 10. Die zwei größten Schwächen: Der 20. Helfer war nur eine größere Zahl, und unten gab es niemanden zum Reden.
+
+**Trupps:** Bei 5, 15 und 30 Kumpeln, Minibaggern und Brunnenbohrern wählt man an der Werkbank (Seite „Trupps“), worauf sich die Gruppe versteht. Die Verdopplung bleibt. Die erste Wahl ist frei, Umschulen kostet eine Minute Kolonnenverdienst.
+
+| Gruppe | ab 5 | ab 15 | ab 30 |
+| --- | --- | --- | --- |
+| Kumpel | Erzader Geld ×1,4 oder weiche Stelle Tempo ×1,4 | Kolonne ×1,4, solange man mitgräbt, oder solange man nicht unten ist | Kolonne ×1,3 bei anderer oder bei gleicher Stelle wie zuletzt |
+| Minibagger | Fund ×1,5 oder Wasser nur 5 s | Selbst Hochgebrachtes ×1,5 oder Becherwerke doppelt so schnell | eine Stelle XXL (×1,5) oder ein Vorarbeiter, der nach 10 s die letzte Stelle wiederholt |
+| Brunnenbohrer | Tiefenprämie ×2 oder das Schild verrät, ob der Hohlraum nass ist | Geld ×1,4 oder Tempo ×1,25 überall | letzte 25 s einer Stelle ×2 oder Nachtschicht ×3 |
+
+- **Frau Kowalski**, Bergbau-Ingenieurin, steht ab dem ersten Kumpel im Lager. Sie will drei Wasserproben aus nassen Hohlräumen und stellt dafür die Kapsel 25 % schneller. Bei 20 km wählt man: Fangnetz (beim Notaufstieg bleiben alle Klumpen und der halbe Korb) oder Nachtisch (Kolonne ×1,1).
+- **Herr Krüger am Funk** ab 1,2 km, 5 km, 12,5 km und 30 km. Er gräbt selbst und kommt auf zwei Meter. Am Ende schickt er seinen Schwager als Kumpel.
+- Aus Paket 14 bleiben damit nur Herr Schulz im Lager und mehr Leben im Garten.
+
+**Simulation** (vereinfacht, Trupps optimal genutzt): 35 km nach 15,5 statt 18 Minuten. Tauscht man eine einzelne Wahl, ändert das höchstens eine halbe Minute, keine schlägt also alle anderen. Wer nie selbst gräbt, braucht 55 bis 65 Minuten.
+
+**Offen aus der Bewertung:** Aktiv gespielt ist das Kapitel viel kürzer als die geplanten 50 Minuten. Erst nach dem Spieltest strecken, sonst wird nur die Wiederholung länger. Für die sechs Kapitel fehlt eine Streichliste.
+
+**Spieltest:** Kann man nach zehn Minuten sagen, warum man welchen Trupp gewählt hat? Wählt man wegen eines Trupps eine andere Stelle als sonst? Redet man freiwillig mit Frau Kowalski?
 
 ## Paket 12b: ursprünglicher Entwurf für Hitze und Ereignisse
 

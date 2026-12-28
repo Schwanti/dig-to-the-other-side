@@ -504,7 +504,7 @@ static func sort_spot(i: int) -> Vector3:
 func _build_actors() -> void:
 	for id in Game.NPCS.keys():
 		var N: Dictionary = Game.NPCS[id]
-		if not N.has("look"):
+		if not N.has("look") or N.has("camp"):
 			continue
 		var node := Craft.person(N["look"])
 		var pos: Vector3 = N["pos"]

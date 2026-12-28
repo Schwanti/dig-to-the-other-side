@@ -44,6 +44,8 @@ func update(delta: float, at_work: bool) -> void:
 	elif Game.site.is_empty() and spot:
 		spot.queue_free()
 		spot = null
+	if not Game.site.is_empty() and not signs.is_empty():
+		_drop_signs()   # der Vorarbeiter war schneller
 	for s in signs:
 		s.position = _beside(s.get_meta("at"))
 	if not at_work:
@@ -129,7 +131,7 @@ func _make_sign(o: Dictionary, i: int, tilt: float) -> Node3D:
 	for mi in wood.find_children("*", "MeshInstance3D", true, false):
 		mi.material_override = card   # ohne Licht, sonst überstrahlt die Lampe die Schrift
 	b.add_child(wood)
-	Craft.text3d(b, "%d  %s" % [i + 1, tr(o["name"])], 0.58, 0.05, Paper.INK, Vector3(0, 0.135, 0.018), Paper.FAT)
+	Craft.text3d(b, "%d  %s%s" % [i + 1, tr(o["name"]), " XXL" if o.has("xxl") else ""], 0.58, 0.05, Paper.INK, Vector3(0, 0.135, 0.018), Paper.FAT)
 	for k in 2:
 		Craft.text3d(b, lines(o)[k], 0.56, 0.08, Paper.INK, Vector3(0, 0.005 - 0.115 * k, 0.014))
 	return s
@@ -137,13 +139,15 @@ func _make_sign(o: Dictionary, i: int, tilt: float) -> Node3D:
 
 ## Was auf dem Schild steht. Das Gute zuerst.
 func lines(o: Dictionary) -> Array:
-	var money: String = tr("Geld ×%s") % Game.fmt_num(o["price"], 2 if float(o["price"]) < 1.0 else 1)
-	var pace: String = tr("Tempo ×%s") % Game.fmt_num(o["speed"], 1)
+	var money: String = tr("Geld ×%s") % Game.fmt_num(Game.spot_x(o, "price"), 2 if Game.spot_x(o, "price") < 1.0 else 1)
+	var pace: String = tr("Tempo ×%s") % Game.fmt_num(Game.spot_x(o, "speed"), 1)
 	match o["id"]:
 		"erz":
 			return [money, pace]
 		"weich":
 			return [pace, money]
+	if Game.has_team("probe"):
+		return [tr("Fund: %s") % Game.fmt_eur(o["fund"]), tr("Probe: trocken")] if not o.get("nass", false) else [tr("Probe: nass!"), tr("Kein Fund, nur Wasser")]
 	return [tr("Fund: %s") % Game.fmt_eur(o["fund"]), tr("Wassergefahr %d %%") % roundi(float(o["risk"]) * 100.0)]
 
 
